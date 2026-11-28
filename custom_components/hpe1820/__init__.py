@@ -57,7 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry) -> bool:
     ip = config.data[CONF_SYSTEM_IP]
     client = Hpe1820Client(session, ip)
     device = Hpe1820Device(config, client)
-    coordinator = Hpe1820Coordinator(hass, device, scan_interval)
+    coordinator = Hpe1820Coordinator(hass, device, scan_interval, config_entry=config)
     await coordinator.async_config_entry_first_refresh()
 
     # Store a device instance to access the LAN service.

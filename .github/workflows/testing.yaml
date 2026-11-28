@@ -24,24 +24,25 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Fetch the latest stable Home Assistant test fixtures
+        id: home-assistant
+        run: |
+          version=$(curl --fail --silent --show-error https://api.github.com/repos/home-assistant/core/releases/latest | jq -er .tag_name)
+          ./scripts/download_fixtures.sh "$version"
+          printf 'python-version=%s\n' "$(cat tests/hass/python-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Home Assistant's Python version
         uses: actions/setup-python@v5
         with:
-          python-version: |
-            3.11
-            3.12
+          python-version: ${{ steps.home-assistant.outputs.python-version }}
 
       - name: Upgrade pip and install required tools
         run: |
           pip install --upgrade pip
           pip install tox
 
-      - name: Install Home Assistant testing platform
-        run: |
-          ./scripts/download_fixtures.sh $(curl --silent "https://api.github.com/repos/home-assistant/core/releases/latest" | grep -Po "(?<=\"tag_name\": \").*(?=\")")
-
-      - name: Test with tox environments
-        run: tox
+      - name: Test against Home Assistant
+        run: tox -e py
 
       - name: Update Coveralls report
         uses: coverallsapp/github-action@v2

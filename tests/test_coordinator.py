@@ -6,9 +6,9 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from custom_components.hpe1820.coordinator import Hpe1820Coordinator
 
 
-def test_coordinator_constructor(hass, device):
+def test_coordinator_constructor(hass, device, config_entry):
     # Ensure that the coordinator is initialized correctly
-    coordinator = Hpe1820Coordinator(hass, device, 42)
+    coordinator = Hpe1820Coordinator(hass, device, 42, config_entry=config_entry)
     assert coordinator.name == "hpe1820"
     assert coordinator.update_interval == timedelta(seconds=42)
     assert coordinator._device is device

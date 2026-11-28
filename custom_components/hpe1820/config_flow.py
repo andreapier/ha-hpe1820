@@ -17,7 +17,6 @@ class Hpe1820ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: igno
     """Handle a config flow for Hpe1820 Switch."""
 
     VERSION = 1
-    CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_POLL
 
     @staticmethod
     @callback
@@ -87,7 +86,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         """Construct."""
-        self.config_entry = config_entry
+        self._entry = config_entry
 
     async def async_step_init(self, user_input=None):
         """Manage the options."""
@@ -97,7 +96,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 
         # Populate with latest changes or previous settings
         user_input = user_input or {}
-        suggest_scan_interval = user_input.get(CONF_SCAN_INTERVAL) or self.config_entry.options.get(CONF_SCAN_INTERVAL)
+        suggest_scan_interval = user_input.get(CONF_SCAN_INTERVAL) or self._entry.options.get(CONF_SCAN_INTERVAL)
 
         return self.async_show_form(
             step_id="init",

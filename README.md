@@ -139,16 +139,17 @@ For details on how to set up your development environment to make use of these h
 Ensuring the robustness and reliability of our code is paramount. Therefore, all contributions must include
 at least one test to verify the intended behavior.
 
-To run tests locally, execute the test suite using `pytest` with the following command:
+To run against the same Home Assistant release as CI, download the latest stable test fixtures
+and use the Python version printed by the second command.
+
 ```bash
-pytest tests --cov --cov-branch -vv
+./scripts/download_fixtures.sh "$(curl -fsSL https://api.github.com/repos/home-assistant/core/releases/latest | jq -er .tag_name)"
+cat tests/hass/python-version
 ```
 
-For a comprehensive test that mirrors the Continuous Integration (CI) environment across all supported Python
-versions, use `tox`:
-```bash
-tox
-```
+With that Python active, run the integration suite through tox.
 
-**Note**: To use `tox` effectively, ensure you have all the necessary Python versions installed. If any
-versions are missing, `tox` will provide relevant warnings.
+```bash
+python -m pip install tox
+python -m tox -e py
+```

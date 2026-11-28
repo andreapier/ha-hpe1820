@@ -90,7 +90,6 @@ class PoePortSwitch(CoordinatorEntity, SwitchEntity):
             manufacturer="HPE",
             model="HPE 1820-24G-PoE+",
             model_id="J9983A",
-            via_device=(DOMAIN, self._device.serial_number),
         )
 
     async def async_turn_off(self):

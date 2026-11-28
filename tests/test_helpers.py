@@ -21,7 +21,7 @@ def test_generate_entity_name_with_none():
 
 def test_generate_entity_name_with_name():
     entity_id = generate_entity_id("test_serial_number", "01")
-    assert entity_id == "hpe1820.hpe1820_test_serial_number_01"
+    assert entity_id == "switch.hpe1820_test_serial_number_01"
     assert valid_entity_id(entity_id)
 
 
@@ -46,5 +46,5 @@ def test_generate_entity_name_with_none_system(hass, config_entry):
 def test_generate_entity_name_with_name_system(hass, config_entry):
     hass.config_entries.async_update_entry(config_entry, data={"system_ip": "127.0.0.1"})
     entity_id = generate_entity_id("test_serial_number", "01")
-    assert entity_id == "hpe1820.hpe1820_test_serial_number_01"
+    assert entity_id == "switch.hpe1820_test_serial_number_01"
     assert valid_entity_id(entity_id)

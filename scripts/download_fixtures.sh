@@ -1,8 +1,6 @@
 #!/bin/bash
 #
-# This script downloads a specified version of Home Assistant,
-# extracts its test suite, processes the files, and moves them into a
-# local 'tests/hass' directory for further use.
+# Download test fixtures and dependency constraints from a Home Assistant release.
 #
 #   Usage: ./scripts/download_fixtures.sh <Home Assistant Version>
 #   Example: ./scripts/download_fixtures.sh 2021.3.4
@@ -19,7 +17,15 @@ fi
 
 # Variables
 DOWNLOAD_FOLDER=$(mktemp -d)
+trap 'rm -rf "$DOWNLOAD_FOLDER"' EXIT
 HASS_TESTS_FOLDER=$DOWNLOAD_FOLDER/core-$VERSION/tests/
+
+# Download the archive before replacing the generated fixtures.
+echo "Downloading Home Assistant $VERSION"
+curl --fail --silent --show-error --location \
+    "https://codeload.github.com/home-assistant/core/tar.gz/refs/tags/$VERSION" \
+    -o "$DOWNLOAD_FOLDER/core.tar.gz"
+ARCHIVE=$DOWNLOAD_FOLDER/core.tar.gz
 
 # Remove previous folder if exists
 if [ -d "tests/hass" ]; then
@@ -27,19 +33,31 @@ if [ -d "tests/hass" ]; then
     rm -rf tests/hass
 fi
 
-# Download HASS version
-echo "Downloading Home Assistant $VERSION in $DOWNLOAD_FOLDER"
-curl -L https://github.com/home-assistant/core/archive/refs/tags/$VERSION.tar.gz -o $DOWNLOAD_FOLDER/$VERSION.tar.gz
+CORE_FOLDER=core-$VERSION
+tar -C "$DOWNLOAD_FOLDER" -xf "$ARCHIVE" "$CORE_FOLDER/.python-version" "$CORE_FOLDER/homeassistant/package_constraints.txt"
 
-# Extract HASS fixtures and tests helpers, excluding all components and actual tests
-echo "Extracting tests/ folder from $VERSION.tar.gz"
-tar -C $DOWNLOAD_FOLDER --exclude='*/components/*' --exclude='*/pylint/*' -xf $DOWNLOAD_FOLDER/$VERSION.tar.gz core-$VERSION/tests
-find $HASS_TESTS_FOLDER -type f -name "test_*.py" -delete
+if tar -tf "$ARCHIVE" | grep -F "$CORE_FOLDER/packages/pytest-homeassistant/pyproject.toml" > /dev/null; then
+    tar -C "$DOWNLOAD_FOLDER" -xf "$ARCHIVE" "$CORE_FOLDER/packages/pytest-homeassistant"
+    mkdir -p tests/hass
+    mv "$DOWNLOAD_FOLDER/$CORE_FOLDER/packages/pytest-homeassistant" tests/hass/
+else
+    # Older releases ship fixtures as part of the Core test tree.
+    tar -C "$DOWNLOAD_FOLDER" --exclude='*/components/*' --exclude='*/pylint/*' -xf "$ARCHIVE" "$CORE_FOLDER/tests"
+    find "$HASS_TESTS_FOLDER" -type f -name 'test_*.py' -delete
+    find "$HASS_TESTS_FOLDER" -type f -name '*.py' -exec sed -i 's/from tests\./from tests.hass./g' {} +
+    mv "$HASS_TESTS_FOLDER/conftest.py" "$HASS_TESTS_FOLDER/fixtures.py"
+    mv "$HASS_TESTS_FOLDER" tests/hass
+fi
 
-# Recursively find and update imports
-find $HASS_TESTS_FOLDER -type f -exec sed -i 's/from tests\./from tests.hass./g' {} +
-mv $HASS_TESTS_FOLDER/conftest.py $HASS_TESTS_FOLDER/fixtures.py
+cp "$DOWNLOAD_FOLDER/$CORE_FOLDER/.python-version" tests/hass/python-version
+cp "$DOWNLOAD_FOLDER/$CORE_FOLDER/homeassistant/package_constraints.txt" tests/hass/package_constraints.txt
+printf '%s\n' '-c package_constraints.txt' "homeassistant==$VERSION" > tests/hass/requirements.txt
 
-# Copy Home Assistant fixtures
-mv $HASS_TESTS_FOLDER ./tests/hass
+if [ -d tests/hass/pytest-homeassistant ]; then
+    printf '%s\n' './tests/hass/pytest-homeassistant' >> tests/hass/requirements.txt
+else
+    tar -xOf "$ARCHIVE" "$CORE_FOLDER/requirements_test.txt" |
+        grep -E '^(pytest|pytest-aiohttp|pytest-asyncio|pytest-cov|pytest-socket|respx|syrupy)=' >> tests/hass/requirements.txt
+fi
+
 echo "Home Assistant $VERSION tests are now in tests/hass/"

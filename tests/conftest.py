@@ -1,4 +1,3 @@
-import asyncio
 import logging
 from unittest.mock import AsyncMock
 
@@ -14,10 +13,16 @@ from custom_components.hpe1820.const import DOMAIN
 from custom_components.hpe1820.coordinator import Hpe1820Coordinator
 from custom_components.hpe1820.devices import Hpe1820Device
 
-from .hass.fixtures import MockConfigEntry
 from .helpers import _
 
-pytest_plugins = ["tests.hass.fixtures"]
+try:
+    from pytest_homeassistant.common import MockConfigEntry
+except ModuleNotFoundError as err:
+    if err.name != "pytest_homeassistant":
+        raise
+    from .hass.fixtures import MockConfigEntry
+
+    pytest_plugins = ["tests.hass.fixtures"]
 
 
 @pytest.fixture
@@ -89,9 +94,7 @@ def coordinator(hass, config_entry, device):
     Yields:
         Hpe1820Coordinator: Initialized test instance of the Hpe1820Coordinator.
     """
-    coordinator = Hpe1820Coordinator(hass, device, 5)
-    # Override Configuration and Device with mocked versions
-    coordinator.config_entry = config_entry
+    coordinator = Hpe1820Coordinator(hass, device, 5, config_entry=config_entry)
     # Initializes the Coordinator to skip the first setup
     coordinator.data = {}
     yield coordinator
@@ -144,6 +147,6 @@ def client_response_error():
 
 
 @pytest.fixture(scope="function")
-def session():
-    loop = asyncio.get_event_loop()
-    return ClientSession(loop=loop)
+async def session():
+    async with ClientSession() as session:
+        yield session

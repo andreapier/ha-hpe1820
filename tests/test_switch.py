@@ -1,7 +1,6 @@
-import logging
-
 import pytest
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import device_registry
 
 from custom_components.hpe1820.const import DOMAIN
 from custom_components.hpe1820.switch import PoePortSwitch, async_setup_entry
@@ -22,70 +21,63 @@ async def test_async_setup_entry_in_use(hass, config_entry, device, coordinator)
 
 
 class TestPoePortSwitch:
-    def test_switch_name(self, hass, device):
+    def test_switch_name(self, hass, device, coordinator):
         # Ensure the switch has the right name
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
         assert entity.name == "01"
 
-    def test_switch_name_with_system_ip(self, hass, config_entry, device):
+    def test_switch_name_with_system_ip(self, hass, config_entry, device, coordinator):
         # The ip doesn't change the Entity name
         hass.config_entries.async_update_entry(config_entry, data={"system_ip": "127.0.0.1"})
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
         assert entity.name == "01"
 
-    def test_switch_entity_id(self, hass, device):
+    def test_switch_entity_id(self, hass, device, coordinator):
         # Ensure the switch has a valid Entity ID
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
-        assert entity.entity_id == "hpe1820.hpe1820_test_serial_number_01"
+        assert entity.entity_id == "switch.hpe1820_test_serial_number_01"
 
-    def test_switch_entity_id_with_system_ip(self, hass, config_entry, device):
-        # Ensure the Entity ID takes into consideration the ip
+    def test_switch_entity_id_with_system_ip(self, hass, config_entry, device, coordinator):
+        # The IP address does not affect the entity ID.
         hass.config_entries.async_update_entry(config_entry, data={"system_ip": "127.0.0.1"})
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
-        assert entity.entity_id == "hpe1820.hpe1820_test_serial_number_01"
+        assert entity.entity_id == "switch.hpe1820_test_serial_number_01"
 
-    def test_switch_unique_id(self, hass, device):
+    def test_switch_unique_id(self, hass, device, coordinator):
         # Ensure the switch has the right unique ID
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
         assert entity.unique_id == "test_id"
 
-    def test_switch_icon(self, hass, device):
+    def test_switch_icon(self, hass, device, coordinator):
         # Ensure the switch has the right icon
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
         assert entity.icon == "hass:power-standby"
 
-    def test_switch_is_off(self, hass, device):
+    def test_switch_is_off(self, hass, device, coordinator):
         # Ensure the switch attribute is_on has the right status False
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "2", "02", coordinator, device)
         assert entity.is_on is False
 
-    def test_switch_is_on(self, hass, device):
+    def test_switch_is_on(self, hass, device, coordinator):
         # Ensure the switch attribute is_on has the right status True
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
 
         assert entity.is_on is True
 
-    def test_switch_device_info(self, hass, device):
-        # Ensure the switch returns info about device it belongs to
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
-        entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
+    async def test_switch_device_info(self, hass, config_entry, device, mocker):
+        config_entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        mocker.patch("custom_components.hpe1820.Hpe1820Device", return_value=device)
 
-        print(entity.device_info["identifiers"])
-        print(type(entity.device_info["identifiers"]))
-        assert ("hpe1820", "test_serial_number") in entity.device_info["identifiers"]
-        assert entity.device_info["via_device"] == ("hpe1820", "test_serial_number")
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
 
-    async def test_switch_async_turn_off(self, hass, device):
+        registry = device_registry.async_get(hass)
+        (registered_device,) = device_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
+        assert registered_device.identifiers == {(DOMAIN, device.serial_number)}
+        assert registered_device.via_device_id is None
+
+    async def test_switch_async_turn_off(self, hass, device, coordinator):
         # Ensure turn_off executes the command and updates the state
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
 
         await entity.async_turn_off()
@@ -94,10 +86,9 @@ class TestPoePortSwitch:
         assert device._client.set_poe_state.call_count == 1
         assert device._client.set_poe_state.call_args.args == ("1", False)
 
-    async def test_switch_async_turn_off_with_error(self, hass, device):
+    async def test_switch_async_turn_off_with_error(self, hass, device, coordinator):
         # Ensure turn_off does not updates the state if error occurs
         device._client.set_poe_state.side_effect = Exception("Unexpected error")
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
 
         await entity.async_turn_off()
@@ -106,9 +97,8 @@ class TestPoePortSwitch:
         assert device._client.set_poe_state.call_count == 1
         assert device._client.set_poe_state.call_args.args == ("1", False)
 
-    async def test_switch_async_turn_on(self, hass, device):
+    async def test_switch_async_turn_on(self, hass, device, coordinator):
         # Ensure turn_on executes the command and updates the state
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "2", "02", coordinator, device)
 
         await entity.async_turn_on()
@@ -117,10 +107,9 @@ class TestPoePortSwitch:
         assert device._client.set_poe_state.call_count == 1
         assert device._client.set_poe_state.call_args.args == ("2", True)
 
-    async def test_switch_async_turn_on_with_error(self, hass, device):
+    async def test_switch_async_turn_on_with_error(self, hass, device, coordinator):
         # Ensure turn_on does not updates the state if error occurs
         device._client.set_poe_state.side_effect = Exception("Unexpected error")
-        coordinator = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="hpe1820")
         entity = PoePortSwitch(hass, "test_id", "2", "02", coordinator, device)
 
         await entity.async_turn_on()

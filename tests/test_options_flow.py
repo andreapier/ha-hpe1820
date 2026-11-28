@@ -96,4 +96,4 @@ class TestOptionsFlow:
         assert result["data"] == {
             "scan_interval": 1,
         }
-        assert result["result"] is True
+        assert config_entry.options == {"scan_interval": 1}

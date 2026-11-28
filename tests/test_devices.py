@@ -44,6 +44,8 @@ async def test_device_login_error(config_entry, client, client_response_error):
 async def test_device_logout_error(config_entry, client, client_response_error):
     """Should not swallow logout errors (401)."""
     device = Hpe1820Device(config_entry, client)
+    client.get_poe_state.return_value = {}
+    client.get_serial_number.return_value = "test_serial_number"
     client.logout.side_effect = client_response_error(401)
 
     with pytest.raises(ClientResponseError):
