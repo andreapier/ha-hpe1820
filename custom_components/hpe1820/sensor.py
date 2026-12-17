@@ -1,0 +1,76 @@
+"""Optional PoE measurements shared by all entities on a page."""
+
+from homeassistant.components.sensor import SensorDeviceClass as Class
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.const import (
+    PERCENTAGE,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfPower,
+    UnitOfTemperature,
+)
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN, KEY_COORDINATOR, KEY_DEVICE
+
+POWER = (Class.POWER, UnitOfPower.WATT)
+SYSTEM = {
+    "total_power": ("PoE budget", *POWER),
+    "consumed_power": ("PoE consumption", *POWER),
+    "remaining": ("PoE remaining", *POWER),
+    "utilization": ("PoE utilization", None, PERCENTAGE),
+    "power_status": ("PoE status", None, None),
+    "management": ("PoE management mode", None, None),
+}
+PORT = {
+    "output_power": ("power", *POWER),
+    "output_voltage": ("voltage", Class.VOLTAGE, UnitOfElectricPotential.VOLT),
+    "output_current": ("current", Class.CURRENT, UnitOfElectricCurrent.MILLIAMPERE),
+    "temperature": ("temperature", Class.TEMPERATURE, UnitOfTemperature.CELSIUS),
+    "max_power": ("maximum power", *POWER),
+    "class_val": ("power class", None, None),
+}
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    data = hass.data[DOMAIN][entry.entry_id]
+    device = data[KEY_DEVICE]
+    groups = {"system": SYSTEM, "dashboard": {"sys_up_time": ("Uptime", None, None)}}
+    groups.update({port: PORT for port, _ in device.ports})
+    async_add_entities(
+        [
+            PoeSensor(data[KEY_COORDINATOR], device, source, key, description)
+            for source, group in groups.items()
+            for key, description in group.items()
+        ]
+    )
+
+
+class PoeSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator, device, source, key, description):
+        super().__init__(coordinator)
+        self.monitor = device.monitor
+        self.source = source
+        self.key = key
+        name, self._attr_device_class, self._attr_native_unit_of_measurement = description
+        if self._attr_native_unit_of_measurement:
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        self._attr_name = name if source in ("system", "dashboard") else f"Port {source.zfill(2)} {name}"
+        self._attr_unique_id = f"{device.serial_number}_{source}_{key}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self.monitor.subscribe(self.source))
+
+    @property
+    def native_value(self):
+        return self.monitor.samples.get(self.source, {}).get(self.key)
+
+    @property
+    def available(self):
+        return super().available and self.native_value is not None
