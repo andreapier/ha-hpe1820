@@ -16,7 +16,8 @@ This integration supports HPE1820. The following systems are known to work:
 
 **Available functionalities**
 - Configuration flow implemented to add login credentials
-- Power ona nd off POE ports
+- Turn PoE ports on and off while preserving their configuration
+- Optional PoE monitoring and per-port settings
 
 ## Installation
 
@@ -172,3 +173,17 @@ Optional requests time out after four seconds. A failed sample pauses extra requ
 For estimated energy history, create a Home Assistant Integral helper using the consumption
 or port output sensor, hours and the kilo prefix for kWh. Sparse sampling can miss short
 changes in load. PoE output excludes the switch's own consumption.
+
+### PoE configuration
+
+Existing switches retain their entity IDs. Each change reads the selected port's edit
+form, preserves unrelated settings and checks the result against a fresh form. If the
+firmware hides a required control (for example when the PoE+ capacity is reached),
+the integration refuses the write. A failed verification can mean a partial change.
+Check the port in the switch UI before retrying.
+
+Optional configuration entities are disabled by default. Priority and detection use
+the labels shown by the switch. The schedule selector uses existing schedules and
+shares the optional request budget above. Setting a power limit in watts switches
+that port to User mode. Use the switch UI to return to Class mode. Lower a custom
+limit above 15.4 W before switching off PoE+.

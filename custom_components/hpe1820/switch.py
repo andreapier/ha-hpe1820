@@ -10,6 +10,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .const import DOMAIN, KEY_COORDINATOR, KEY_DEVICE
+from .controls import PortControl
 from .devices import Hpe1820Device
 from .helpers import generate_entity_id
 
@@ -28,6 +29,8 @@ async def async_setup_entry(
         unique_id = f"{entry.entry_id}_{DOMAIN}_{port_id}"
         ports.append(PoePortSwitch(hass, unique_id, port_id, port_id.zfill(2), coordinator, device))
 
+    data = hass.data[DOMAIN][entry.entry_id]
+    ports.extend(HighPower(data, port, "high_power", "PoE+") for port in device.inventory)
     async_add_entities(ports)
 
 
@@ -101,3 +104,15 @@ class PoePortSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs):
         await self._set(True)
+
+
+class HighPower(PortControl, SwitchEntity):
+    @property
+    def is_on(self):
+        return self.current.high_power if self.current else None
+
+    async def async_turn_on(self, **kwargs):
+        await self.apply(high_power_mode_sel="dot3at")
+
+    async def async_turn_off(self, **kwargs):
+        await self.apply(high_power_mode_sel="disable")
