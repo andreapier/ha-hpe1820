@@ -1,6 +1,7 @@
 import logging
 import re as regex
-from urllib.parse import urljoin
+from collections.abc import Awaitable, Callable
+from urllib.parse import urljoin, urlsplit
 
 from aiohttp import ClientSession, ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
@@ -16,8 +17,13 @@ class Hpe1820Client:
         self._base_url = f"{protocol}://{host}"
         self._session = session
         self._cookies: dict[str, str] = {}
+        self.renew: Callable[[], Awaitable[None]] | None = None
         self.inventory: dict[str, Port] = {}
         self.dashboard: dict[str, str] = {}
+
+    @property
+    def authenticated(self) -> bool:
+        return bool(self._cookies.get("SID"))
 
     async def login(self, username: str, password: str):
         payload = {"username": username, "password": password}
@@ -25,7 +31,7 @@ class Hpe1820Client:
         try:
             async with await self._http_post("/htdocs/login/login.lua", payload) as raw_response:
                 response = await raw_response.json()
-                if response["error"]:
+                if response["error"] or not raw_response.cookies.get("SID") or not raw_response.cookies["SID"].value:
                     url = self._get_full_url("/htdocs/login/login.lua")
                     raise ClientResponseError(RequestInfo(url, "POST", {}), (), status=401)
                 self._cookies = {"SID": raw_response.cookies["SID"].value}
@@ -35,18 +41,39 @@ class Hpe1820Client:
 
     async def logout(self):
         try:
-            async with await self._http_get("/htdocs/pages/main/logout.lsp"):
-                pass
+            async with await self._http_get("/htdocs/pages/main/logout.lsp") as response:
+                response.raise_for_status()
         finally:
             self._cookies.clear()
 
+    async def _read(self, name: str) -> str:
+        """Renew a reused session at most once. Never replay a form submission."""
+        url = "/htdocs/pages/base/" + name
+        while True:
+            async with await self._http_get(url) as response:
+                text = await response.text()
+                expired = (
+                    response.status == 401
+                    or (
+                        300 <= response.status < 400
+                        and urlsplit(response.headers.get("Location", "")).path.endswith("login.lsp")
+                    )
+                    or regex.search(r"""id=["']login_form_container["']""", text)
+                )
+                if not expired:
+                    response.raise_for_status()
+                    return text
+                self._cookies.clear()
+                if self.renew is None:
+                    raise ClientResponseError(response.request_info, response.history, status=401)
+            renew, self.renew = self.renew, None
+            await renew()
+
     async def page(self, name):
-        async with await self._http_get("/htdocs/pages/base/" + name) as response:
-            return Page(await response.text())
+        return Page(await self._read(name))
 
     async def get_poe_state(self) -> dict[str, bool]:
-        async with await self._http_get("/htdocs/pages/base/poe_port_cfg.lsp") as response:
-            self.inventory = ports(await response.text())
+        self.inventory = ports(await self._read("poe_port_cfg.lsp"))
         return {name: p.enabled for name, p in self.inventory.items()}
 
     async def set_poe_state(self, port: str, status: bool):
@@ -87,14 +114,14 @@ class Hpe1820Client:
 
     async def _http_get(self, url: str):
         full_url = self._get_full_url(url)
-        response = await self._session.get(full_url, cookies=self._cookies, timeout=ClientTimeout(total=10))
-        response.raise_for_status()
-        return response
+        return await self._session.get(
+            full_url, allow_redirects=False, cookies=self._cookies, timeout=ClientTimeout(total=10)
+        )
 
     async def _http_post(self, url: str, payload):
         full_url = self._get_full_url(url)
         response = await self._session.post(
-            full_url, data=payload, cookies=self._cookies, timeout=ClientTimeout(total=10)
+            full_url, allow_redirects=False, data=payload, cookies=self._cookies, timeout=ClientTimeout(total=10)
         )
         response.raise_for_status()
         return response

@@ -187,3 +187,16 @@ the labels shown by the switch. The schedule selector uses existing schedules an
 shares the optional request budget above. Setting a power limit in watts switches
 that port to User mode. Use the switch UI to return to Class mode. Lower a custom
 limit above 15.4 W before switching off PoE+.
+
+### Switch login sessions
+
+Home Assistant shares one login per configured switch across polls and port changes.
+This can occupy one web session slot while the integration is running. There are no
+background keep-alive requests. If the switch expires the session, a read that receives
+a login challenge can sign in once and retry. A configuration submission is never
+automatically repeated. If verification fails, check the port before trying again.
+
+Unloading the integration or stopping Home Assistant normally releases the session.
+If the switch is unreachable or Home Assistant stops abruptly, the switch may retain
+the session until its own timeout. A full session table (HTTP 503) causes the current
+operation to fail without an immediate login retry.
