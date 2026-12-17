@@ -1,0 +1,63 @@
+from unittest.mock import AsyncMock
+
+import pytest
+
+from custom_components.hpe1820.monitor import Monitor, measurements
+from custom_components.hpe1820.pages import Page, ports
+from custom_components.hpe1820.sensor import PORT, PoeSensor
+
+from .data.responses import GET_POS_STATUS
+
+
+def page(**cells):
+    return Page("".join(f'<td id="{key}">{value}</td>' for key, value in cells.items()))
+
+
+def test_measurements():
+    data = measurements(page(total_power=185000, consumed_power=92500), "system")
+    assert data["remaining"] == data["consumed_power"] == 92.5
+    assert data["utilization"] == 50
+    result = measurements(
+        page(interface=9, output_power=8400, max_power="Class", output_voltage=52, output_current=162, temperature=38),
+        "9",
+    )
+    assert result == dict(output_power=8.4, output_voltage=52, output_current=162, temperature=38, class_val=None)
+    with pytest.raises(ValueError):
+        measurements(page(total_power=0, consumed_power=0), "system")
+
+
+async def test_poll_budget(client, mocker):
+    clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
+    monitor = Monitor()
+    client.inventory = ports(GET_POS_STATUS)
+    client.page = AsyncMock(
+        side_effect=[page(interface=1, output_power=1500), TimeoutError(), page(interface=1, output_power=0)]
+    )
+    await monitor.poll(client, client.inventory)
+    client.page.assert_not_called()
+    unsubscribe = monitor.subscribe("1")
+    monitor.subscribe("system")
+    await monitor.poll(client, client.inventory)
+    await monitor.poll(client, client.inventory)
+    assert monitor.samples["1"]["output_power"] == 1.5
+    assert client.page.call_count == 1
+    clock.return_value = 120
+    await monitor.poll(client, client.inventory)
+    client.page.assert_called_with("poe_cfg.lsp")
+    clock.return_value = 1019
+    await monitor.poll(client, client.inventory)
+    assert client.page.call_count == 2
+    clock.return_value = 1020
+    await monitor.poll(client, client.inventory)
+    assert monitor.samples["1"]["output_power"] == 0
+    unsubscribe()
+    assert "1" not in monitor.samples
+
+
+def test_optional_sensor(device, coordinator):
+    sensor = PoeSensor(coordinator, device, "1", "output_power", PORT["output_power"])
+    assert not sensor.entity_registry_enabled_default
+    assert not sensor.available
+    device.monitor.samples["1"] = {"output_power": 3.5}
+    assert sensor.native_value == 3.5
+    assert sensor.native_unit_of_measurement == "W"
