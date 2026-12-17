@@ -22,6 +22,10 @@ def numeric(value):
 
 def measurements(page, source):
     cells = page.cells
+    if source == "schedules":
+        if not page.schedules:
+            raise ValueError("Missing PoE schedules")
+        return page.schedules
     if source == "dashboard":
         return {"sys_up_time": cells["sys_up_time"]}
     if source == "system":
@@ -69,16 +73,19 @@ class Monitor:
         return unsubscribe
 
     async def poll(self, client, snapshot):
-        for key in self.samples.keys() - snapshot.keys() - {"system", "dashboard"}:
+        for key in self.samples.keys() - snapshot.keys() - {"system", "dashboard", "schedules"}:
             del self.samples[key]
         if not self.subscribers or monotonic() < self.next_read:
             return
-        sources = sorted(self.subscribers.keys() & (snapshot.keys() | {"system", "dashboard"}))
+        sources = sorted(self.subscribers.keys() & (snapshot.keys() | {"system", "dashboard", "schedules"}))
         if not sources:
             return
         source = next((key for key in sources if key > self.last_source), sources[0])
         self.last_source = source
         paths = {"system": "poe_cfg.lsp", "dashboard": "dashboard.lsp"}
+        if source == "schedules":
+            first = next(iter(client.inventory.values()))
+            paths[source] = f"poe_port_cfg_modal.lsp?intfStr={first.index}"
         if source in paths:
             path = paths[source]
         else:
