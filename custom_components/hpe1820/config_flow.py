@@ -8,7 +8,14 @@ from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import Hpe1820Client
-from .const import CONF_SCAN_INTERVAL, CONF_SYSTEM_IP, DOMAIN, SCAN_INTERVAL_DEFAULT
+from .const import (
+    CONF_SCAN_INTERVAL,
+    CONF_SYSTEM_IP,
+    DOMAIN,
+    SCAN_INTERVAL_DEFAULT,
+    SCAN_INTERVAL_MIN,
+    safe_interval,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,9 +111,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 {
                     vol.Optional(
                         CONF_SCAN_INTERVAL,
-                        description={"suggested_value": suggest_scan_interval},
+                        description={"suggested_value": safe_interval(suggest_scan_interval)},
                         default=SCAN_INTERVAL_DEFAULT,
-                    ): int,
+                    ): vol.All(int, vol.Range(min=SCAN_INTERVAL_MIN)),
                 }
             ),
             errors=errors,

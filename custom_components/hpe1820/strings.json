@@ -23,7 +23,7 @@
         "step": {
             "init": {
                 "data": {
-                    "scan_interval": "Scan interval in seconds (e.g. 120 for one scan every 2 minutes)"
+                    "scan_interval": "Polling interval in seconds (minimum 30, default 120)"
                 },
                 "description": "Define integration parameters.",
                 "title": "Configure your Hpe1820 switch"

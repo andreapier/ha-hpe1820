@@ -23,7 +23,7 @@
         "step": {
             "init": {
                 "data": {
-                    "scan_interval": "Intervallo di scansione in secondi (es. 120 per una scansione ogni 2 minuti)"
+                    "scan_interval": "Intervallo in secondi (minimo 30, predefinito 120)"
                 },
                 "description": "Definisci i parametri dell'integrazione.",
                 "title": "Configura il tuo switch Hpe1820"
