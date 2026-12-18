@@ -202,3 +202,11 @@ Unloading the integration or stopping Home Assistant normally releases the sessi
 If the switch is unreachable or Home Assistant stops abruptly, the switch may retain
 the session until its own timeout. A full session table (HTTP 503) causes the current
 operation to fail without an immediate login retry.
+
+### Connection diagnostics
+
+Five optional diagnostic sensors use existing traffic. They report the last successful
+operation, last valid power reading, port summary response time, consecutive failed
+operations and successful session renewals. Counters reset when the integration reloads.
+A failed optional measurement does not count as a failed port refresh. The power timestamp
+stays unknown until an enabled monitoring page returns a valid wattage.
