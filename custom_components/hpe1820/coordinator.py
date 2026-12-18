@@ -17,6 +17,7 @@ class Hpe1820Coordinator(DataUpdateCoordinator):
         self, hass: HomeAssistant, device: Hpe1820Device, scan_interval: int, *, config_entry: ConfigEntry
     ) -> None:
         self._device = device
+        device.monitor.interval = scan_interval
         super().__init__(
             hass,
             _LOGGER,

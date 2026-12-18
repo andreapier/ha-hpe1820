@@ -59,8 +59,24 @@ class Monitor:
     def __init__(self):
         self.subscribers = Counter()
         self.samples = {}
+        self.expires = {}
+        self.priority = {}
+        self.interval = MIN_INTERVAL
         self.next_read = 0
         self.last_source = ""
+
+    def discard(self, source):
+        self.samples.pop(source, None)
+        self.expires.pop(source, None)
+
+    def changed(self, port):
+        self.discard(port)
+        self.discard("system")
+        if port in self.subscribers:
+            self.priority[port] = None
+
+    def remaining(self, source):
+        return self.expires.get(source, 0) - monotonic()
 
     def subscribe(self, source):
         self.subscribers[source] += 1
@@ -69,20 +85,24 @@ class Monitor:
             self.subscribers[source] -= 1
             if not self.subscribers[source]:
                 del self.subscribers[source]
-                self.samples.pop(source, None)
+                self.discard(source)
+                self.priority.pop(source, None)
 
         return unsubscribe
 
     async def poll(self, client, snapshot):
         for key in self.samples.keys() - snapshot.keys() - {"system", "dashboard", "schedules"}:
-            del self.samples[key]
+            self.discard(key)
         started = monotonic()
         if not self.subscribers or started < self.next_read:
             return
         sources = sorted(self.subscribers.keys() & (snapshot.keys() | {"system", "dashboard", "schedules"}))
         if not sources:
             return
-        source = next((key for key in sources if key > self.last_source), sources[0])
+        source = next((key for key in self.priority if key in sources), None)
+        if source is None:
+            source = next((key for key in sources if key > self.last_source), sources[0])
+        self.priority.pop(source, None)
         self.last_source = source
         paths = {"system": "poe_cfg.lsp", "dashboard": "dashboard.lsp"}
         if source == "schedules":
@@ -97,8 +117,11 @@ class Monitor:
                 page = await client.page(path)
             self.samples[source] = measurements(page, source)
         except (ClientError, TimeoutError, KeyError, ValueError) as exc:
-            self.samples.pop(source, None)
+            self.discard(source)
             self.next_read = monotonic() + BACKOFF
             _LOGGER.warning("Pausing optional PoE sampling for 15 minutes after %s: %s", source, exc)
         else:
+            # Allow two full rotations, including polling intervals that do not divide 120.
+            slot = self.interval * max(1, -(-MIN_INTERVAL // self.interval))
+            self.expires[source] = started + 2 * slot * len(self.subscribers)
             self.next_read = started + MIN_INTERVAL - SCHEDULER_JITTER
