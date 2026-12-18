@@ -186,3 +186,24 @@ def test_form_rejects_bad_choices():
 
     with pytest.raises(ValueError, match="Unrecognized"):
         Page(modal().replace("critical", "unknown")).configuration("9")
+
+
+@pytest.mark.parametrize("case", ["standard", "conflict", "unknown", "enable"])
+async def test_capacity_notice(session, mocker, case):
+    from custom_components.hpe1820.pages import Page
+
+    client = Hpe1820Client(session, "test")
+    text = modal().replace("high_power_mode_sel", "hidden")
+    if case != "unknown":
+        text += '<td id="high_power_mode">The maximum number of High Power Mode (PoE+) ports are already in use.</td>'
+    table = GET_POS_STATUS.replace('value="1"', 'value="9"')
+    if case == "conflict":
+        table = table.replace("'Disabled', 'Dot3af/at'", "'Enabled', 'Dot3af/at'")
+    read = mocker.patch.object(client, "_read", return_value=table)
+    if case == "standard":
+        config = await client._configuration(Page(text), "1", "9")
+        assert config["high_power_mode_sel"] == "disable"
+        read.assert_awaited_once()
+    else:
+        with pytest.raises(ValueError):
+            await client._configuration(Page(text), "1", "9", enabling=case == "enable")
