@@ -205,3 +205,25 @@ async def test_transactions_and_replacement(config_entry, client):
     await device.close()
     assert events == ["login", "logout"]
     assert dict(device.ports) == {"2": True}
+
+
+async def test_diagnostics(client, config_entry, mocker):
+    from custom_components.hpe1820.sensor import ConnectionSensor
+
+    device = Hpe1820Device(config_entry, client)
+    sensor = ConnectionSensor(device, "failures", "Failures")
+    assert not sensor.should_poll and not sensor.entity_registry_enabled_default
+    notify = mocker.Mock()
+    device.diagnostic_listeners.add(notify)
+    client.get_poe_state.side_effect = [TimeoutError(), TimeoutError(), {"1": True}]
+    for count in (1, 2):
+        with pytest.raises(TimeoutError):
+            await device.update()
+        assert sensor.native_value == count
+    await device.update()
+    assert notify.call_count == 3
+    assert sensor.native_value == 0
+    assert device.diagnostics["response_ms"] >= 0
+    assert device.diagnostics["last_success"].tzinfo
+    assert "last_power" not in device.diagnostics
+    assert not device.monitor.subscribers

@@ -71,5 +71,5 @@ async def test_entity_registry(hass, config_entry, device, mocker):
     entries = er.async_entries_for_config_entry(er.async_get(hass), config_entry.entry_id)
     enabled = {entry.unique_id for entry in entries if not entry.disabled}
     assert enabled == {f"{config_entry.entry_id}_hpe1820_{p}" for p in ("1", "2")}
-    assert len(entries) == 31
+    assert len(entries) == 36
     assert not device.monitor.subscribers
