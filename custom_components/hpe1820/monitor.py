@@ -72,7 +72,8 @@ class Monitor:
         self.interval = MIN_INTERVAL
         self.retry_after = {}
         self.next_read = 0
-        self.last_source = ""
+        self.last_attempt = {}
+        self.delivery = {}
 
     def discard(self, source):
         self.samples.pop(source, None)
@@ -99,21 +100,50 @@ class Monitor:
 
         return unsubscribe
 
+    def _choose(self, client, snapshot, started, slot):
+        enabled = set()
+        idle = set()
+        for port in snapshot.keys() & self.subscribers.keys():
+            info = client.inventory[port]
+            if not info.enabled:
+                self.discard(port)
+                self.priority.pop(port, None)
+                self.delivery.pop(port, None)
+                continue
+            enabled.add(port)
+            if info.delivering != self.delivery.get(port, info.delivering):
+                self.changed(port)
+            self.delivery[port] = info.delivering
+            if not info.delivering:
+                idle.add(port)
+
+        sources = self.subscribers.keys() & (enabled | {"system", "dashboard", "schedules"})
+        # Sample idle interfaces at most once per two rotations. A change
+        # bypasses idle throttling but never bypasses a failed page's backoff.
+        candidates = []
+        for key in sources:
+            if started < self.retry_after.get(key, 0):
+                continue
+            last = self.last_attempt.get(key, float("-inf"))
+            if key in idle and key not in self.priority and started - last < 2 * slot * len(sources) - SCHEDULER_JITTER:
+                continue
+            candidates.append((key not in self.priority, last, key in idle, key))
+        if not candidates:
+            return None
+        return min(candidates)[-1]
+
     async def poll(self, client, snapshot):
         for key in self.samples.keys() - snapshot.keys() - {"system", "dashboard", "schedules"}:
             self.discard(key)
         started = monotonic()
-        if not self.subscribers or started < self.next_read:
+        if not self.subscribers:
             return
-        sources = sorted(self.subscribers.keys() & (snapshot.keys() | {"system", "dashboard", "schedules"}))
-        sources = [key for key in sources if started >= self.retry_after.get(key, 0)]
-        if not sources:
+        slot = self.interval * max(1, -(-MIN_INTERVAL // self.interval))
+        source = self._choose(client, snapshot, started, slot)
+        if source is None or started < self.next_read:
             return
-        source = next((key for key in self.priority if key in sources), None)
-        if source is None:
-            source = next((key for key in sources if key > self.last_source), sources[0])
         self.priority.pop(source, None)
-        self.last_source = source
+        self.last_attempt[source] = started
         paths = {"system": "poe_cfg.lsp", "dashboard": "dashboard.lsp"}
         if source == "schedules":
             first = next(iter(client.inventory.values()))
@@ -139,6 +169,5 @@ class Monitor:
             _LOGGER.warning("Pausing %s for 15 minutes: %s", source if local else "optional PoE sampling", exc)
         else:
             # Allow two full rotations, including polling intervals that do not divide 120.
-            slot = self.interval * max(1, -(-MIN_INTERVAL // self.interval))
             self.expires[source] = started + 2 * slot * len(self.subscribers)
             self.retry_after.pop(source, None)

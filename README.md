@@ -166,7 +166,9 @@ When the firmware reports a class instead of a numeric maximum, maximum watts st
 Start with output power on one port. Sensors sharing a page share one request. The integration
 rotates through enabled pages during normal refreshes, reading one extra page at most about every
 120 seconds per switch. At the default interval, enabling all 12 ports and the budget gives
-a sample about every 26 minutes per page. The first reading arrives on a subsequent refresh.
+a sample about every 26 minutes per page when all ports deliver power. Disabled ports are skipped.
+Idle ports are sampled less often. Port changes take priority within the same request budget.
+The first reading arrives on a subsequent refresh.
 Optional requests time out after four seconds. Network or switch errors pause extra requests for
 15 minutes. Malformed pages pause only that page, and unavailable fields do not suppress valid readings. These limits reduce load but cannot guarantee how the switch will respond.
 
