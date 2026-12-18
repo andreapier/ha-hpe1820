@@ -210,3 +210,11 @@ operation, last valid power reading, port summary response time, consecutive fai
 operations and successful session renewals. Counters reset when the integration reloads.
 A failed optional measurement does not count as a failed port refresh. The power timestamp
 stays unknown until an enabled monitoring page returns a valid wattage.
+
+### Switch identity
+
+Each switch can be configured once, even if it is reachable at several addresses.
+Existing entries adopt their serial number on the first successful refresh. If two
+entries refer to the same switch, only one loads. Check your automations before
+removing a duplicate entry. A different serial at a saved address blocks setup to
+avoid controlling a replacement switch unintentionally.
