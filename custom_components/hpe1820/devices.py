@@ -69,6 +69,9 @@ class Hpe1820Device:
             if self._serial_number is None:
                 self._serial_number = await self._client.get_serial_number()
                 self.dashboard = self._client.dashboard
+            for port in snapshot.keys() & self._ports.keys():
+                if snapshot[port] != self._ports[port]:
+                    self.monitor.changed(port)
             await self.monitor.poll(self._client, snapshot)
             self._ports = snapshot
             return snapshot
@@ -83,6 +86,7 @@ class Hpe1820Device:
         try:
             async with self.transaction():
                 await self._client.set_poe_state(port, state)
+                self.monitor.changed(port)
                 self._ports = {**self._ports, port: state}
             return True
         except Exception as exc:
@@ -97,5 +101,6 @@ class Hpe1820Device:
         async with self.transaction():
             self.get_port_state(port)
             await self._client.configure(port, **changes)
+            self.monitor.changed(port)
             self._ports = await self._client.get_poe_state()
             return self._ports
