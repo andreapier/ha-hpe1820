@@ -79,12 +79,26 @@ class Hpe1820Client:
     async def set_poe_state(self, port: str, status: bool):
         await self.configure(port, admin_mode_sel="enabled" if status else "disabled")
 
+    async def _configuration(self, page, port, index, *, enabling=False):
+        # Firmware 02.19 replaces the radio group with a capacity notice on
+        # standard ports. Never infer a mode from a missing control alone.
+        if "high_power_mode_sel" not in page.values and page.cells.get("high_power_mode", "").startswith(
+            "The maximum number of High Power Mode (PoE+) ports are already in use."
+        ):
+            if enabling:
+                raise ValueError("No PoE+ capacity available")
+            current = ports(await self._read("poe_port_cfg.lsp")).get(port)
+            if not current or current.index != index or current.high_power:
+                raise ValueError("Cannot confirm standard PoE mode")
+            page.values["high_power_mode_sel"] = "disable"
+        return page.configuration(index)
+
     async def configure(self, port, **changes):
         index = self.inventory[port].index
         path = "poe_port_cfg_modal.lsp"
         url = f"{path}?intfStr={index}"
         page = await self.page(url)
-        config = page.configuration(index)
+        config = await self._configuration(page, port, index, enabling=changes.get("high_power_mode_sel") == "dot3at")
         if "schedule" in changes:
             changes["schedule_sel"] = page.schedules[changes.pop("schedule")]
         if not changes.keys() <= config.keys() - {"intfStr"}:
@@ -99,7 +113,7 @@ class Hpe1820Client:
         async with await self._http_post("/htdocs/pages/base/" + path, payload) as response:
             if not regex.search(r"\bvar\s+post_success\s*=\s*true\s*;", await response.text()):
                 raise ValueError("Switch did not confirm the PoE change")
-        actual = (await self.page(url)).configuration(index)
+        actual = await self._configuration(await self.page(url), port, index)
         for key, value in config.items():
             if key == "power_limit" and config["power_limit_type_sel"] == "dot3af":
                 continue
