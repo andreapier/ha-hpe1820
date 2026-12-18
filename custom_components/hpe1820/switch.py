@@ -1,7 +1,7 @@
-from homeassistant.components import persistent_notification
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import (
@@ -9,14 +9,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 
-from .const import (
-    DOMAIN,
-    KEY_COORDINATOR,
-    KEY_DEVICE,
-    NOTIFICATION_IDENTIFIER,
-    NOTIFICATION_MESSAGE,
-    NOTIFICATION_TITLE,
-)
+from .const import DOMAIN, KEY_COORDINATOR, KEY_DEVICE
 from .devices import Hpe1820Device
 from .helpers import generate_entity_id
 
@@ -92,22 +85,17 @@ class PoePortSwitch(CoordinatorEntity, SwitchEntity):
             model_id="J9983A",
         )
 
-    async def async_turn_off(self):
-        """Turn the entity off."""
-        result = await self._device.set_port_state(self._port_id, False)
-        if not result:
-            persistent_notification.async_create(
-                self.hass, NOTIFICATION_MESSAGE, NOTIFICATION_TITLE, NOTIFICATION_IDENTIFIER
-            )
-        else:
-            self.coordinator.async_set_updated_data(self._device.ports)
+    @property
+    def available(self):
+        return super().available and self._port_id in dict(self._device.ports)
 
-    async def async_turn_on(self):
-        """Turn the entity off."""
-        result = await self._device.set_port_state(self._port_id, True)
-        if not result:
-            persistent_notification.async_create(
-                self.hass, NOTIFICATION_MESSAGE, NOTIFICATION_TITLE, NOTIFICATION_IDENTIFIER
-            )
-        else:
-            self.coordinator.async_set_updated_data(self._device.ports)
+    async def _set(self, state):
+        if not await self._device.set_port_state(self._port_id, state):
+            raise HomeAssistantError(f"Could not verify PoE change for port {self._port_id}")
+        self.coordinator.async_set_updated_data(dict(self._device.ports))
+
+    async def async_turn_off(self, **kwargs):
+        await self._set(False)
+
+    async def async_turn_on(self, **kwargs):
+        await self._set(True)

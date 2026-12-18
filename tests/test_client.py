@@ -45,7 +45,7 @@ async def test_client_login_successful_adds_cookie(switch_server, session):
     await client.login("test_username", "test_password")
 
     assert requests == [{"username": "test_username", "password": "test_password"}]
-    assert {cookie.key: cookie.value for cookie in session.cookie_jar} == {"SID": "test_cookie"}
+    assert client._cookies == {"SID": "test_cookie"}
 
 
 @pytest.mark.parametrize(
@@ -70,33 +70,12 @@ async def test_client_login_failure_does_not_add_cookie(switch_server, session, 
 
 async def test_client_logout_successful_removes_cookie(switch_server, mocker, session):
     client, requests = await switch_server("GET", "/htdocs/pages/main/logout.lsp", web.Response())
-    mocker.spy(session.cookie_jar, "update_cookies")
+    client._cookies = {"SID": "test_cookie"}
 
     await client.logout()
 
     assert requests == [{}]
-    session.cookie_jar.update_cookies.assert_called_once_with({"SID": None})
-
-
-@pytest.mark.parametrize(("enabled", "mode"), [(True, "enabled"), (False, "disabled")])
-async def test_client_set_poe_status(switch_server, enabled, mode):
-    client, requests = await switch_server("POST", "/htdocs/pages/base/poe_port_cfg_modal.lsp", web.Response())
-
-    await client.set_poe_state("1", enabled)
-
-    assert requests == [
-        {
-            "admin_mode_sel[]": mode,
-            "schedule_sel[]": "none",
-            "priority_sel[]": "low",
-            "high_power_mode_sel[]": "disable",
-            "power_detect_type_sel[]": "4pt_dot3af",
-            "power_limit_type_sel[]": "dot3af",
-            "power_limit": "",
-            "intfStr": "1",
-            "b_modal1_clicked": "b_modal1_submit",
-        }
-    ]
+    assert not client._cookies
 
 
 async def test_client_get_poe_status(switch_server):
@@ -113,3 +92,97 @@ async def test_client_get_serial_number(switch_server):
     )
     assert await client.get_serial_number() == "TEST_SERIAL_NUMBER"
     assert requests == [{}]
+
+
+def modal(admin="enabled"):
+    return f"""
+    <input type="hidden" name="intfStr" value="9">
+    <input type="radio" name="admin_mode_sel[]" checked value="{admin}">
+    <input type="radio" name="priority_sel[]" checked value="critical">
+    <input type="radio" name="high_power_mode_sel[]" checked value="dot3at">
+    <input type="radio" name="power_detect_type_sel[]" checked value="4pt_dot3af_leg">
+    <input type="radio" name="power_limit_type_sel[]" checked value="user">
+    <select name="schedule_sel[]"><option value="2" selected>Office hours</option></select>
+    <input type="text" name="power_limit" value="21">
+    <input type="hidden" name="power_limit" value="21000">
+    """
+
+
+@pytest.mark.parametrize(
+    "outcome", ["success", "rejected", "unexpected", "unchanged", "missing", "wrong_port", "partial"]
+)
+async def test_verified_write(aiohttp_server, session, socket_enabled, outcome):
+    requests = []
+
+    async def handle(request):
+        if request.method == "POST":
+            requests.append(dict(await request.post()))
+            if outcome == "unexpected":
+                return web.Response(text="Please log in")
+            flag = "false" if outcome == "rejected" else "true"
+            return web.Response(text=f"var post_success = {flag};")
+        assert request.query["intfStr"] == "9"
+        html = modal("disabled" if requests and outcome != "unchanged" else "enabled")
+        if outcome == "partial" and requests:
+            html = html.replace("critical", "low")
+        if outcome == "missing":
+            html = html.replace("priority_sel", "missing")
+        if outcome == "wrong_port":
+            html = html.replace('value="9"', 'value="8"')
+        return web.Response(text=html)
+
+    app = web.Application()
+    app.router.add_route("*", "/htdocs/pages/base/poe_port_cfg_modal.lsp", handle)
+    server = await aiohttp_server(app)
+    client = Hpe1820Client(session, f"{server.host}:{server.port}")
+    from custom_components.hpe1820.pages import ports
+
+    client.inventory = ports(GET_POS_STATUS.replace('value="1"', 'value="9"'))
+    if outcome == "success":
+        await client.set_poe_state("1", False)
+    else:
+        with pytest.raises(ValueError):
+            await client.set_poe_state("1", False)
+    if outcome in ("missing", "wrong_port"):
+        assert not requests
+    else:
+        assert requests == [
+            {
+                "admin_mode_sel[]": "disabled",
+                "priority_sel[]": "critical",
+                "schedule_sel[]": "2",
+                "high_power_mode_sel[]": "dot3at",
+                "power_detect_type_sel[]": "4pt_dot3af_leg",
+                "power_limit_type_sel[]": "user",
+                "power_limit": "21000",
+                "intfStr": "9",
+                "b_modal1_clicked": "b_modal1_submit",
+            }
+        ]
+
+
+@pytest.mark.parametrize("text", ["login", "aDataSet = []; var aColumns", GET_POS_STATUS.replace("Enabled", "unknown")])
+def test_bad_table(text):
+    from custom_components.hpe1820.pages import ports
+
+    with pytest.raises(ValueError):
+        ports(text)
+
+
+async def test_refuse_implicit_limit_reduction(session, mocker):
+    from custom_components.hpe1820.pages import Page, ports
+
+    client = Hpe1820Client(session, "test")
+    client.inventory = ports(GET_POS_STATUS.replace('value="1"', 'value="9"'))
+    mocker.patch.object(client, "page", return_value=Page(modal()))
+    post = mocker.patch.object(client, "_http_post")
+    with pytest.raises(ValueError, match="incompatible"):
+        await client.configure("1", high_power_mode_sel="disable")
+    post.assert_not_awaited()
+
+
+def test_form_rejects_bad_choices():
+    from custom_components.hpe1820.pages import Page
+
+    with pytest.raises(ValueError, match="Unrecognized"):
+        Page(modal().replace("critical", "unknown")).configuration("9")

@@ -185,3 +185,21 @@ async def test_set_port_state_with_error(config_entry, client, client_response_e
     assert device._ports == {"1": True, "2": False}
     assert device._client.login.call_count == 1
     assert device._client.logout.call_count == 1
+
+
+async def test_transactions_and_replacement(config_entry, client):
+    import asyncio
+
+    device = Hpe1820Device(config_entry, client)
+    events = []
+
+    async def login(*args):
+        events.append("login")
+        await asyncio.sleep(0)
+
+    client.login.side_effect = login
+    client.logout.side_effect = lambda: events.append("logout")
+    client.get_poe_state.side_effect = [{"1": True, "2": False}, {"2": True}]
+    await asyncio.gather(device.update(), device.update())
+    assert events == ["login", "logout"] * 2
+    assert dict(device.ports) == {"2": True}
