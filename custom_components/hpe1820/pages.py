@@ -16,6 +16,7 @@ class Port:
     high_power: bool
     detection: str
     limit_mw: int | None
+    delivering: bool
 
 
 def ports(text: str) -> dict[str, Port]:
@@ -32,7 +33,7 @@ def ports(text: str) -> dict[str, Port]:
     for row in rows:
         if not isinstance(row, list) or len(row) != 11 or not all(isinstance(v, str) for v in row):
             raise ValueError("Unexpected PoE row")
-        checkbox, name, admin, priority, schedule, high, detection, kind, _, _, limit = row
+        checkbox, name, admin, priority, schedule, high, detection, kind, status, _, limit = row
         index = re.search(r'\bvalue="([1-9][0-9]*)"', checkbox)
         if not index or not name or name in result or any(p.index == index[1] for p in result.values()):
             raise ValueError("Invalid PoE interface")
@@ -47,6 +48,7 @@ def ports(text: str) -> dict[str, Port]:
             high == "Enabled",
             detection,
             int(limit) if kind == "User" else None,
+            status == "Delivering Power",
         )
     return result
 
