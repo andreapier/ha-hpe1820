@@ -6,6 +6,7 @@ from aiohttp import DummyCookieJar
 from homeassistant.config_entries import ConfigEntry, ConfigType
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from . import services
@@ -61,6 +62,19 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry) -> bool:
     device = Hpe1820Device(config, client)
     coordinator = Hpe1820Coordinator(hass, device, scan_interval, config_entry=config)
     await coordinator.async_config_entry_first_refresh()
+
+    # Claim the serial before registering listeners or entities. Older entries
+    # have no unique ID. Preserve their entry IDs and all entity IDs.
+    serial = device.serial_number
+    existing = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, serial)
+    if existing is not None and existing.entry_id != config.entry_id:
+        await device.close()
+        raise ConfigEntryError("This switch is already configured in another entry")
+    if config.unique_id is None:
+        hass.config_entries.async_update_entry(config, unique_id=serial)
+    elif config.unique_id != serial:
+        await device.close()
+        raise ConfigEntryError("The switch at this address has a different serial number")
 
     # Store a device instance to access the LAN service.
     # It includes a DataUpdateCoordinator shared across entities to get a full

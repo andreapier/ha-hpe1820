@@ -23,6 +23,7 @@ async def test_form_submit_successful_with_input(hass, mocker):
     m_client = mocker.patch(_("config_flow.Hpe1820Client"))
     m_client().login = AsyncMock()
     m_client().logout = AsyncMock()
+    m_client().get_serial_number = AsyncMock(return_value="SN09")
     m_setup = mocker.patch(_("async_setup"), return_value=True)
     m_setup_entry = mocker.patch(_("async_setup_entry"), return_value=True)
     form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
@@ -46,6 +47,7 @@ async def test_form_submit_successful_with_input(hass, mocker):
     assert len(m_setup.mock_calls) == 1
     assert len(m_setup_entry.mock_calls) == 1
     assert result["type"] == "create_entry"
+    assert result["result"].unique_id == "SN09"
     assert result["title"] == "Hpe1820"
     assert result["data"] == {
         "username": "test-username",
@@ -174,3 +176,34 @@ async def test_form_generic_exception(hass, mocker):
     await hass.async_block_till_done()
     assert result["type"] == "form"
     assert result["errors"]["base"] == "unknown"
+
+
+async def test_same_switch_another_address(hass, config_entry, mocker):
+    hass.config_entries.async_update_entry(config_entry, unique_id="SN09")
+    client = mocker.patch(_("config_flow.Hpe1820Client")).return_value
+    client.login = AsyncMock()
+    client.logout = AsyncMock()
+    client.get_serial_number = AsyncMock(return_value="SN09")
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}, data={"system_ip": "other-address", "username": "user", "password": "test"}
+    )
+    assert result["type"] == "abort" and result["reason"] == "already_configured"
+    client.logout.assert_awaited_once()
+
+
+async def test_legacy_serial_claim(hass, config_entry, device, mocker):
+    import pytest
+    from homeassistant.exceptions import ConfigEntryError
+
+    from custom_components.hpe1820 import async_setup_entry
+
+    from .conftest import MockConfigEntry
+
+    mocker.patch(_("Hpe1820Device"), return_value=device)
+    other = MockConfigEntry(domain=DOMAIN, data=dict(config_entry.data), unique_id=device.serial_number)
+    other.add_to_hass(hass)
+    device._client.authenticated = True
+    with pytest.raises(ConfigEntryError, match="already configured"):
+        await async_setup_entry(hass, config_entry)
+    device._client.logout.assert_awaited_once()
+    assert config_entry.unique_id is None
