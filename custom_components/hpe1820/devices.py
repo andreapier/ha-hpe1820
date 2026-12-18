@@ -69,3 +69,14 @@ class Hpe1820Device:
         except Exception as exc:
             _LOGGER.error("PoE change failed for port %s: %s", port, exc)
             return False
+
+    @property
+    def inventory(self):
+        return self._client.inventory
+
+    async def configure(self, port, **changes):
+        async with self.transaction():
+            self.get_port_state(port)
+            await self._client.configure(port, **changes)
+            self._ports = await self._client.get_poe_state()
+            return self._ports
