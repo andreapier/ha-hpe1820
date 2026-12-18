@@ -79,9 +79,11 @@ class PoePortSwitch(CoordinatorEntity, SwitchEntity):
         """Return the device info."""
         return DeviceInfo(
             identifiers={(DOMAIN, self._device.serial_number)},
-            name="HPE1820",  # TODO: fetch from dashboard page
+            name=self._device.dashboard.get("sys_name") or "HPE1820",
+            sw_version=self._device.dashboard.get("sw_version"),
+            serial_number=self._device.serial_number,
             manufacturer="HPE",
-            model="HPE 1820-24G-PoE+",
+            model=self._device.dashboard.get("sys_descr") or "HPE 1820-24G-PoE+",
             model_id="J9983A",
         )
 
