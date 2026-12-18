@@ -10,6 +10,7 @@ from aiohttp import ClientError
 
 _LOGGER = logging.getLogger(__name__)
 MIN_INTERVAL = 120
+SCHEDULER_JITTER = 1  # Home Assistant rounds scheduled refreshes to whole seconds.
 BACKOFF = 900
 
 
@@ -75,7 +76,8 @@ class Monitor:
     async def poll(self, client, snapshot):
         for key in self.samples.keys() - snapshot.keys() - {"system", "dashboard", "schedules"}:
             del self.samples[key]
-        if not self.subscribers or monotonic() < self.next_read:
+        started = monotonic()
+        if not self.subscribers or started < self.next_read:
             return
         sources = sorted(self.subscribers.keys() & (snapshot.keys() | {"system", "dashboard", "schedules"}))
         if not sources:
@@ -99,4 +101,4 @@ class Monitor:
             self.next_read = monotonic() + BACKOFF
             _LOGGER.warning("Pausing optional PoE sampling for 15 minutes after %s: %s", source, exc)
         else:
-            self.next_read = monotonic() + MIN_INTERVAL
+            self.next_read = started + MIN_INTERVAL - SCHEDULER_JITTER

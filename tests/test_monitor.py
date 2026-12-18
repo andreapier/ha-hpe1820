@@ -61,3 +61,19 @@ def test_optional_sensor(device, coordinator):
     device.monitor.samples["1"] = {"output_power": 3.5}
     assert sensor.native_value == 3.5
     assert sensor.native_unit_of_measurement == "W"
+
+
+async def test_sampling_cadence(client, mocker):
+    clock = mocker.patch("custom_components.hpe1820.monitor.monotonic")
+
+    async def read(path):
+        clock.return_value += 0.2
+        return page(total_power=185000, consumed_power=42000)
+
+    client.page = AsyncMock(side_effect=read)
+    monitor = Monitor()
+    monitor.subscribe("system")
+    for start in [0, 30, 118, 119.9, 240, 360]:
+        clock.return_value = start
+        await monitor.poll(client, {})
+    assert client.page.await_count == 4
