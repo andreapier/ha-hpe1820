@@ -2,10 +2,11 @@
 
 from functools import partial
 
+from aiohttp import DummyCookieJar
 from homeassistant.config_entries import ConfigEntry, ConfigType
-from homeassistant.const import Platform
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from . import services
 from .client import Hpe1820Client
@@ -53,7 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry) -> bool:
 
     # Initialize Components
     scan_interval = config.options.get(CONF_SCAN_INTERVAL, SCAN_INTERVAL_DEFAULT)
-    session = async_get_clientsession(hass, verify_ssl=False)
+    session = async_create_clientsession(hass, cookie_jar=DummyCookieJar())
     ip = config.data[CONF_SYSTEM_IP]
     client = Hpe1820Client(session, ip)
     device = Hpe1820Device(config, client)
@@ -75,7 +76,15 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry) -> bool:
     # Register services
     hass.services.async_register(DOMAIN, "update_state", partial(services.update_state, hass, config.entry_id))
 
-    await hass.config_entries.async_forward_entry_setups(config, PLATFORMS)
+    async def on_stop(event):
+        await device.close()
+
+    config.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_stop))
+    try:
+        await hass.config_entries.async_forward_entry_setups(config, PLATFORMS)
+    except BaseException:
+        await device.close()
+        raise
     return True
 
 
@@ -83,6 +92,7 @@ async def async_unload_entry(hass: HomeAssistant, config: ConfigEntry):
     """Unload a config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(config, PLATFORMS)
     if unload_ok:
+        await hass.data[DOMAIN][config.entry_id][KEY_DEVICE].close()
         # Call the options unsubscriber and remove the configuration
         hass.data[DOMAIN][config.entry_id][KEY_UNSUBSCRIBER]()
         hass.data[DOMAIN].pop(config.entry_id)

@@ -23,7 +23,7 @@ async def test_device_login(config_entry, client):
     await device.update()
 
     assert device._client.login.call_count == 1
-    assert device._client.logout.call_count == 1
+    device._client.logout.assert_not_awaited()
     assert "test_user" == device._client.login.call_args[0][0]
     assert "test_password" == device._client.login.call_args[0][1]
 
@@ -42,14 +42,14 @@ async def test_device_login_error(config_entry, client, client_response_error):
 
 @pytest.mark.asyncio
 async def test_device_logout_error(config_entry, client, client_response_error):
-    """Should not swallow logout errors (401)."""
+    """A failed logout must not block unloading."""
     device = Hpe1820Device(config_entry, client)
     client.get_poe_state.return_value = {}
     client.get_serial_number.return_value = "test_serial_number"
     client.logout.side_effect = client_response_error(401)
 
-    with pytest.raises(ClientResponseError):
-        await device.update()
+    await device.update()
+    await device.close()
 
     assert device._client.login.call_count == 1
     assert device._client.logout.call_count == 1
@@ -69,7 +69,7 @@ async def test_device_update_success(config_entry, client):
     assert device._client.get_serial_number.call_count == 1
     assert device._serial_number == "test_serial_number"
     assert device._client.login.call_count == 1
-    assert device._client.logout.call_count == 1
+    device._client.logout.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -85,8 +85,8 @@ async def test_device_update_set_serial_number_only_once(config_entry, client):
     assert device._client.get_poe_state.call_count == 2
     assert device._client.get_serial_number.call_count == 1
     assert device._serial_number == "test_serial_number"
-    assert device._client.login.call_count == 2
-    assert device._client.logout.call_count == 2
+    assert device._client.login.call_count == 1
+    device._client.logout.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -168,7 +168,7 @@ async def test_set_port_state_after_update(config_entry, client):
     assert device._client.set_poe_state.call_count == 1
     assert device._ports == {"1": False, "2": False}
     assert device._client.login.call_count == 1
-    assert device._client.logout.call_count == 1
+    device._client.logout.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -195,11 +195,13 @@ async def test_transactions_and_replacement(config_entry, client):
 
     async def login(*args):
         events.append("login")
+        client.authenticated = True
         await asyncio.sleep(0)
 
     client.login.side_effect = login
     client.logout.side_effect = lambda: events.append("logout")
     client.get_poe_state.side_effect = [{"1": True, "2": False}, {"2": True}]
     await asyncio.gather(device.update(), device.update())
-    assert events == ["login", "logout"] * 2
+    await device.close()
+    assert events == ["login", "logout"]
     assert dict(device.ports) == {"2": True}

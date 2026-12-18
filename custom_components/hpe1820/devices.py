@@ -18,6 +18,7 @@ class Hpe1820Device:
         self._ports = {}
         self._serial_number = None
         self._lock = asyncio.Lock()
+        self._closed = False
         self.monitor = Monitor()
         self.dashboard = {}
 
@@ -29,20 +30,38 @@ class Hpe1820Device:
     def serial_number(self):
         return self._serial_number
 
+    async def _login(self):
+        await self._client.login(self._config.data[CONF_USERNAME], self._config.data[CONF_PASSWORD])
+
+    async def _logout(self):
+        if self._client.authenticated:
+            try:
+                await self._client.logout()
+            except Exception:
+                _LOGGER.warning("Switch logout failed. The session may remain until it expires")
+
+    async def close(self):
+        """Wait for active work before releasing the switch session."""
+        async with self._lock:
+            self._closed = True
+            await self._logout()
+
     @asynccontextmanager
     async def transaction(self):
         async with self._lock:
-            await self._client.login(self._config.data[CONF_USERNAME], self._config.data[CONF_PASSWORD])
+            if self._closed:
+                raise RuntimeError("Switch connection closed")
+            if self._client.authenticated:
+                self._client.renew = self._login
+            else:
+                await self._login()
             try:
                 yield
             except BaseException:
-                try:
-                    await self._client.logout()
-                except Exception:
-                    _LOGGER.warning("Logout failed after switch error")
+                await self._logout()
                 raise
-            else:
-                await self._client.logout()
+            finally:
+                self._client.renew = None
 
     async def update(self):
         async with self.transaction():
