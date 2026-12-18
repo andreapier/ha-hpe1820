@@ -9,3 +9,11 @@ KEY_COORDINATOR = "coordinator"
 KEY_UNSUBSCRIBER = "options_unsubscriber"
 # Defines the default scan interval in seconds.
 SCAN_INTERVAL_DEFAULT = 120
+SCAN_INTERVAL_MIN = 30
+
+
+def safe_interval(value):
+    """Apply the polling floor to options saved before validation was added."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return SCAN_INTERVAL_DEFAULT
+    return max(SCAN_INTERVAL_MIN, value)

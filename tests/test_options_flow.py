@@ -1,4 +1,5 @@
 import pytest
+import voluptuous as vol
 
 from custom_components.hpe1820.const import DOMAIN, KEY_DEVICE
 
@@ -25,7 +26,9 @@ class TestOptionsFlow:
         assert list(form["data_schema"].schema.keys()) == [
             "scan_interval",
         ]
-        assert form["data_schema"].schema["scan_interval"] == int
+        for value in (-1, 0, 29):
+            with pytest.raises(vol.Invalid):
+                form["data_schema"]({"scan_interval": value})
 
     async def test_form_submit_successful_empty(self, hass, config_entry):
         # Ensure an empty form can be submitted successfully
@@ -86,7 +89,7 @@ class TestOptionsFlow:
         result = await hass.config_entries.options.async_configure(
             form["flow_id"],
             user_input={
-                "scan_interval": 1,
+                "scan_interval": 30,
             },
         )
         await hass.async_block_till_done()
@@ -94,6 +97,12 @@ class TestOptionsFlow:
         assert result["type"] == "create_entry"
         assert result["title"] == "Hpe1820"
         assert result["data"] == {
-            "scan_interval": 1,
+            "scan_interval": 30,
         }
-        assert config_entry.options == {"scan_interval": 1}
+        assert config_entry.options == {"scan_interval": 30}
+
+
+def test_legacy_intervals():
+    from custom_components.hpe1820.const import safe_interval
+
+    assert [safe_interval(v) for v in (-1, 0, 1, 30, 120, None)] == [30, 30, 30, 30, 120, 120]
