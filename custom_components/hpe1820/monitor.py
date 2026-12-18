@@ -6,7 +6,7 @@ from collections import Counter
 from math import isfinite
 from time import monotonic
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientResponseError
 
 _LOGGER = logging.getLogger(__name__)
 MIN_INTERVAL = 120
@@ -15,10 +15,11 @@ BACKOFF = 900
 
 
 def numeric(value):
-    number = float(value)
-    if not isfinite(number):
-        raise ValueError("Invalid measurement")
-    return number
+    try:
+        number = float(value)
+    except (ValueError, TypeError):
+        return None
+    return number if isfinite(number) else None
 
 
 def measurements(page, source):
@@ -30,28 +31,35 @@ def measurements(page, source):
     if source == "dashboard":
         return {"sys_up_time": cells["sys_up_time"]}
     if source == "system":
-        total = numeric(cells["total_power"]) / 1000
-        used = numeric(cells["consumed_power"]) / 1000
-        if total <= 0 or used < 0:
-            raise ValueError("Invalid PoE budget")
+        total = numeric(cells.get("total_power"))
+        used = numeric(cells.get("consumed_power"))
         mode = page.values.get("power_mgmt_mode_sel")
-        return {
-            "total_power": total,
-            "consumed_power": used,
-            "remaining": total - used,
-            "utilization": round(100 * used / total, 2),
+        values = {
             "power_status": cells.get("power_status"),
             "management": {"static_pri": "Static", "dynamic_pri": "Dynamic"}.get(mode),
         }
+        if total is not None and total > 0:
+            values["total_power"] = total / 1000
+        if used is not None and used >= 0:
+            values["consumed_power"] = used / 1000
+        if "total_power" in values and "consumed_power" in values:
+            values["remaining"] = (total - used) / 1000
+            values["utilization"] = round(100 * used / total, 2)
+        if all(value is None for value in values.values()):
+            raise ValueError("Missing PoE system data")
+        return values
     if cells.get("interface") != source:
         raise ValueError("Wrong PoE detail interface")
     result = {"class_val": cells.get("class_val")}
     for key in ("output_voltage", "output_current", "temperature", "output_power", "max_power"):
         if key not in cells or (key == "max_power" and cells[key] == "Class"):
             continue
-        result[key] = numeric(cells[key]) / (1000 if key in ("output_power", "max_power") else 1)
-    if "output_power" not in result:
-        raise ValueError("Missing PoE output")
+        number = numeric(cells[key])
+        if number is None:
+            continue
+        result[key] = number / (1000 if key in ("output_power", "max_power") else 1)
+    if all(value is None for value in result.values()):
+        raise ValueError("Missing PoE measurements")
     return result
 
 
@@ -62,6 +70,7 @@ class Monitor:
         self.expires = {}
         self.priority = {}
         self.interval = MIN_INTERVAL
+        self.retry_after = {}
         self.next_read = 0
         self.last_source = ""
 
@@ -97,6 +106,7 @@ class Monitor:
         if not self.subscribers or started < self.next_read:
             return
         sources = sorted(self.subscribers.keys() & (snapshot.keys() | {"system", "dashboard", "schedules"}))
+        sources = [key for key in sources if started >= self.retry_after.get(key, 0)]
         if not sources:
             return
         source = next((key for key in self.priority if key in sources), None)
@@ -112,16 +122,23 @@ class Monitor:
             path = paths[source]
         else:
             path = f"poe_port_cfg_details.lsp?intfStr={client.inventory[source].index}"
+        self.next_read = started + MIN_INTERVAL - SCHEDULER_JITTER
         try:
             async with asyncio.timeout(4):
                 page = await client.page(path)
             self.samples[source] = measurements(page, source)
         except (ClientError, TimeoutError, KeyError, ValueError) as exc:
             self.discard(source)
-            self.next_read = monotonic() + BACKOFF
-            _LOGGER.warning("Pausing optional PoE sampling for 15 minutes after %s: %s", source, exc)
+            local = isinstance(exc, (ValueError, KeyError)) or (
+                isinstance(exc, ClientResponseError) and exc.status in (404, 410)
+            )
+            if local:
+                self.retry_after[source] = monotonic() + BACKOFF
+            else:
+                self.next_read = monotonic() + BACKOFF
+            _LOGGER.warning("Pausing %s for 15 minutes: %s", source if local else "optional PoE sampling", exc)
         else:
             # Allow two full rotations, including polling intervals that do not divide 120.
             slot = self.interval * max(1, -(-MIN_INTERVAL // self.interval))
             self.expires[source] = started + 2 * slot * len(self.subscribers)
-            self.next_read = started + MIN_INTERVAL - SCHEDULER_JITTER
+            self.retry_after.pop(source, None)
