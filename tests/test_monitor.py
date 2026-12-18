@@ -23,7 +23,7 @@ def test_measurements():
     )
     assert result == dict(output_power=8.4, output_voltage=52, output_current=162, temperature=38, class_val=None)
     with pytest.raises(ValueError):
-        measurements(page(total_power=0, consumed_power=0), "system")
+        measurements(page(total_power=0, consumed_power="timeout"), "system")
 
 
 async def test_poll_budget(client, mocker):
@@ -98,3 +98,25 @@ async def test_invalidate_and_expire(client, device, coordinator, mocker):
     assert sensor.native_value == 1.5
     clock.return_value = 601
     assert not sensor.available
+
+
+def test_bad_field_isolated():
+    data = measurements(page(interface=1, temperature="bad", output_power=7000), "1")
+    assert data["output_power"] == 7 and "temperature" not in data
+    data = measurements(page(total_power=185000, consumed_power="timeout"), "system")
+    assert data["total_power"] == 185 and "utilization" not in data
+
+
+async def test_bad_page_backoff(client, mocker):
+    clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
+    monitor = Monitor()
+    client.inventory = ports(GET_POS_STATUS)
+    client.page = AsyncMock(side_effect=[page(interface=2), page(total_power=185000), page(total_power=185000)])
+    monitor.subscribe("1")
+    monitor.subscribe("system")
+    for start in [0, 120, 240]:
+        clock.return_value = start
+        await monitor.poll(client, {"1": True})
+    assert monitor.retry_after["1"] == 900
+    assert monitor.samples["system"]["total_power"] == 185
+    assert [call.args[0] for call in client.page.await_args_list][1:] == ["poe_cfg.lsp"] * 2

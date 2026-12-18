@@ -167,8 +167,8 @@ Start with output power on one port. Sensors sharing a page share one request. T
 rotates through enabled pages during normal refreshes, reading one extra page at most about every
 120 seconds per switch. At the default interval, enabling all 12 ports and the budget gives
 a sample about every 26 minutes per page. The first reading arrives on a subsequent refresh.
-Optional requests time out after four seconds. A failed sample pauses extra requests for
-15 minutes. These limits reduce load but cannot guarantee how the switch will respond.
+Optional requests time out after four seconds. Network or switch errors pause extra requests for
+15 minutes. Malformed pages pause only that page, and unavailable fields do not suppress valid readings. These limits reduce load but cannot guarantee how the switch will respond.
 
 For estimated energy history, create a Home Assistant Integral helper using the consumption
 or port output sensor, hours and the kilo prefix for kWh. Sparse sampling can miss short
