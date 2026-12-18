@@ -9,11 +9,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 
-from .const import (
-    DOMAIN,
-    KEY_COORDINATOR,
-    KEY_DEVICE,
-)
+from .const import DOMAIN, KEY_COORDINATOR, KEY_DEVICE
 from .devices import Hpe1820Device
 from .helpers import generate_entity_id
 
