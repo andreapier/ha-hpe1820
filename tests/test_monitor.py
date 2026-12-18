@@ -59,6 +59,7 @@ def test_optional_sensor(device, coordinator):
     assert not sensor.entity_registry_enabled_default
     assert not sensor.available
     device.monitor.samples["1"] = {"output_power": 3.5}
+    device.monitor.expires["1"] = float("inf")
     assert sensor.native_value == 3.5
     assert sensor.native_unit_of_measurement == "W"
 
@@ -77,3 +78,23 @@ async def test_sampling_cadence(client, mocker):
         clock.return_value = start
         await monitor.poll(client, {})
     assert client.page.await_count == 4
+
+
+async def test_invalidate_and_expire(client, device, coordinator, mocker):
+    clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
+    monitor = device.monitor
+    client.inventory = ports(GET_POS_STATUS)
+    client.page = AsyncMock(return_value=page(interface=1, output_power=1500))
+    sensor = PoeSensor(coordinator, device, "1", "output_power", PORT["output_power"])
+    monitor.subscribe("1")
+    monitor.subscribe("system")
+    await monitor.poll(client, {"1": True})
+    assert sensor.native_value == 1.5
+    assert await device.set_port_state("1", False)
+    assert not sensor.available
+    assert await device.set_port_state("1", True)
+    clock.return_value = 120
+    await monitor.poll(client, {"1": True})
+    assert sensor.native_value == 1.5
+    clock.return_value = 601
+    assert not sensor.available
