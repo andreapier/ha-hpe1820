@@ -153,3 +153,22 @@ With that Python active, run the integration suite through tox.
 python -m pip install tox
 python -m tox -e py
 ```
+
+### Optional power monitoring
+
+Enable individual sensors on the switch's device page. All extra polling is off by default.
+The dashboard supplies the switch name, description and firmware at startup. Optional sensors
+cover uptime, PoE status, management mode, budget, consumption, remaining watts and utilization.
+Each PoE port offers output power, voltage, current, temperature, class and maximum power.
+When the firmware reports a class instead of a numeric maximum, maximum watts stay unavailable.
+
+Start with output power on one port. Sensors sharing a page share one request. The integration
+rotates through enabled pages during normal refreshes, reading at most one extra page every
+120 seconds per switch. At the default interval, enabling all 12 ports and the budget gives
+a sample about every 26 minutes per page. The first reading arrives on a subsequent refresh.
+Optional requests time out after four seconds. A failed sample pauses extra requests for
+15 minutes. These limits reduce load but cannot guarantee how the switch will respond.
+
+For estimated energy history, create a Home Assistant Integral helper using the consumption
+or port output sensor, hours and the kilo prefix for kWh. Sparse sampling can miss short
+changes in load. PoE output excludes the switch's own consumption.

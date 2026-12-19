@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 
+from .monitor import Monitor
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -16,6 +18,8 @@ class Hpe1820Device:
         self._ports = {}
         self._serial_number = None
         self._lock = asyncio.Lock()
+        self.monitor = Monitor()
+        self.dashboard = {}
 
     @property
     def ports(self):
@@ -45,6 +49,8 @@ class Hpe1820Device:
             snapshot = await self._client.get_poe_state()
             if self._serial_number is None:
                 self._serial_number = await self._client.get_serial_number()
+                self.dashboard = self._client.dashboard
+            await self.monitor.poll(self._client, snapshot)
             self._ports = snapshot
             return snapshot
 
