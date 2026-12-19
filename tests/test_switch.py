@@ -1,5 +1,6 @@
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry
 
 from custom_components.hpe1820.const import DOMAIN
@@ -91,7 +92,8 @@ class TestPoePortSwitch:
         device._client.set_poe_state.side_effect = Exception("Unexpected error")
         entity = PoePortSwitch(hass, "test_id", "1", "01", coordinator, device)
 
-        await entity.async_turn_off()
+        with pytest.raises(HomeAssistantError):
+            await entity.async_turn_off()
 
         assert device._ports["1"] is True
         assert device._client.set_poe_state.call_count == 1
@@ -112,7 +114,8 @@ class TestPoePortSwitch:
         device._client.set_poe_state.side_effect = Exception("Unexpected error")
         entity = PoePortSwitch(hass, "test_id", "2", "02", coordinator, device)
 
-        await entity.async_turn_on()
+        with pytest.raises(HomeAssistantError):
+            await entity.async_turn_on()
 
         assert device._ports["2"] is False
         assert device._client.set_poe_state.call_count == 1
