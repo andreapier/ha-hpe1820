@@ -86,6 +86,7 @@ async def test_expired_read(switch, reason):
     assert await device.update() == {"1": True, "2": False}
     assert calls["login.lua"] == 2
     assert calls["poe_port_cfg.lsp"] == 3
+    assert device.diagnostics["renewals"] == 1
     await device.close()
 
 

@@ -4,10 +4,12 @@ from homeassistant.components.sensor import SensorDeviceClass as Class
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.const import (
     PERCENTAGE,
+    EntityCategory,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfPower,
     UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -39,6 +41,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     device = data[KEY_DEVICE]
     groups = {"system": SYSTEM, "dashboard": {"sys_up_time": ("Uptime", None, None)}}
     groups.update({port: PORT for port, _ in device.ports})
+    async_add_entities([ConnectionSensor(device, key, label) for key, label in DIAGNOSTICS.items()])
     async_add_entities(
         [
             PoeSensor(data[KEY_COORDINATOR], device, source, key, description)
@@ -93,3 +96,43 @@ class PoeSensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         return super().available and self.native_value is not None
+
+
+DIAGNOSTICS = {
+    "last_success": "Last successful communication",
+    "last_power": "Last power measurement",
+    "response_ms": "Port summary response time",
+    "failures": "Consecutive failed operations",
+    "renewals": "Session renewals",
+}
+
+
+class ConnectionSensor(SensorEntity):
+    """Report local observations even during consecutive failed polls."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, device, key, label):
+        self.device = device
+        self.key = key
+        self._attr_name = label
+        self._attr_unique_id = f"{device.serial_number}_diagnostic_{key}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
+        if key in ("last_success", "last_power"):
+            self._attr_device_class = Class.TIMESTAMP
+        elif key == "response_ms":
+            self._attr_device_class = Class.DURATION
+            self._attr_native_unit_of_measurement = UnitOfTime.MILLISECONDS
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.device.diagnostic_listeners.add(self.async_write_ha_state)
+        self.async_on_remove(lambda: self.device.diagnostic_listeners.discard(self.async_write_ha_state))
+
+    @property
+    def native_value(self):
+        return self.device.diagnostics.get(self.key)

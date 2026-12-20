@@ -171,3 +171,4 @@ class Monitor:
             # Allow two full rotations, including polling intervals that do not divide 120.
             self.expires[source] = started + 2 * slot * len(self.subscribers)
             self.retry_after.pop(source, None)
+            return "output_power" in self.samples[source] or "consumed_power" in self.samples[source]
