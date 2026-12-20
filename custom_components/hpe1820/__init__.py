@@ -18,6 +18,7 @@ from .const import (
     KEY_DEVICE,
     KEY_UNSUBSCRIBER,
     SCAN_INTERVAL_DEFAULT,
+    safe_interval,
 )
 from .coordinator import Hpe1820Coordinator
 from .devices import Hpe1820Device
@@ -53,7 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry) -> bool:
     """
 
     # Initialize Components
-    scan_interval = config.options.get(CONF_SCAN_INTERVAL, SCAN_INTERVAL_DEFAULT)
+    scan_interval = safe_interval(config.options.get(CONF_SCAN_INTERVAL, SCAN_INTERVAL_DEFAULT))
     session = async_create_clientsession(hass, cookie_jar=DummyCookieJar())
     ip = config.data[CONF_SYSTEM_IP]
     client = Hpe1820Client(session, ip)
