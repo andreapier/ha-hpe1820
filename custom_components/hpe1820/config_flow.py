@@ -43,7 +43,10 @@ class Hpe1820ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: igno
                 password = user_input.get(CONF_PASSWORD)
                 client = Hpe1820Client(session, ip)
                 await client.login(username, password)
-                await client.logout()
+                try:
+                    serial = await client.get_serial_number()
+                finally:
+                    await client.logout()
             except ClientResponseError as err:
                 if err.status == 401:
                     errors["base"] = "invalid_auth"
@@ -58,6 +61,8 @@ class Hpe1820ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: igno
                 _LOGGER.error(f"Unexpected exception {err}")
                 errors["base"] = "unknown"
             else:
+                await self.async_set_unique_id(serial)
+                self._abort_if_unique_id_configured()
                 return self.async_create_entry(title="Hpe1820", data=user_input)
 
         # Populate with latest changes
