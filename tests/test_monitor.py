@@ -29,7 +29,7 @@ def test_measurements():
 async def test_poll_budget(client, mocker):
     clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
     monitor = Monitor()
-    client.inventory = ports(GET_POS_STATUS)
+    client.inventory = ports(GET_POS_STATUS.replace("Searching", "Delivering Power"))
     client.page = AsyncMock(
         side_effect=[page(interface=1, output_power=1500), TimeoutError(), page(interface=1, output_power=0)]
     )
@@ -83,7 +83,7 @@ async def test_sampling_cadence(client, mocker):
 async def test_invalidate_and_expire(client, device, coordinator, mocker):
     clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
     monitor = device.monitor
-    client.inventory = ports(GET_POS_STATUS)
+    client.inventory = ports(GET_POS_STATUS.replace("Searching", "Delivering Power"))
     client.page = AsyncMock(return_value=page(interface=1, output_power=1500))
     sensor = PoeSensor(coordinator, device, "1", "output_power", PORT["output_power"])
     monitor.subscribe("1")
@@ -110,7 +110,7 @@ def test_bad_field_isolated():
 async def test_bad_page_backoff(client, mocker):
     clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
     monitor = Monitor()
-    client.inventory = ports(GET_POS_STATUS)
+    client.inventory = ports(GET_POS_STATUS.replace("Searching", "Delivering Power"))
     client.page = AsyncMock(side_effect=[page(interface=2), page(total_power=185000), page(total_power=185000)])
     monitor.subscribe("1")
     monitor.subscribe("system")
@@ -120,3 +120,37 @@ async def test_bad_page_backoff(client, mocker):
     assert monitor.retry_after["1"] == 900
     assert monitor.samples["system"]["total_power"] == 185
     assert [call.args[0] for call in client.page.await_args_list][1:] == ["poe_cfg.lsp"] * 2
+
+
+async def test_adaptive_rotation(client, mocker):
+    clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
+    monitor = Monitor()
+    monitor.subscribe("1")
+    monitor.subscribe("2")
+    client.inventory = ports(GET_POS_STATUS)
+    client.page = AsyncMock(return_value=page(interface=1, output_power=0))
+    await monitor.poll(client, {"1": True, "2": False})
+    clock.return_value = 120
+    await monitor.poll(client, {"1": True, "2": False})
+    assert client.page.await_count == 1
+    client.inventory = ports(GET_POS_STATUS.replace("Searching", "Delivering Power"))
+    await monitor.poll(client, {"1": True, "2": False})
+    assert client.page.await_count == 2
+    assert all(call.args[0].endswith("intfStr=1") for call in client.page.await_args_list)
+    client.inventory = ports(GET_POS_STATUS.replace("Enabled", "Disabled"))
+    await monitor.poll(client, {"1": False, "2": False})
+    assert "1" not in monitor.samples
+
+
+async def test_active_port_first(client):
+    monitor = Monitor()
+    monitor.subscribe("1")
+    monitor.subscribe("2")
+    client.inventory = ports(
+        GET_POS_STATUS.replace("'Disabled', 'None', 'None'", "'Enabled', 'None', 'None'").replace(
+            "Searching", "Delivering Power", 1
+        )
+    )
+    client.page = AsyncMock(return_value=page(interface=1, output_power=1234))
+    await monitor.poll(client, {"1": True, "2": True})
+    client.page.assert_awaited_once_with("poe_port_cfg_details.lsp?intfStr=1")
