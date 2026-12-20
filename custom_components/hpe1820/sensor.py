@@ -9,6 +9,7 @@ from homeassistant.const import (
     UnitOfPower,
     UnitOfTemperature,
 )
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -54,6 +55,7 @@ class PoeSensor(CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device, source, key, description):
         super().__init__(coordinator)
         self.monitor = device.monitor
+        self._expiry_timer = None
         self.source = source
         self.key = key
         name, self._attr_device_class, self._attr_native_unit_of_measurement = description
@@ -66,9 +68,26 @@ class PoeSensor(CoordinatorEntity, SensorEntity):
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         self.async_on_remove(self.monitor.subscribe(self.source))
+        self.async_on_remove(self._cancel_expiry)
+
+    @callback
+    def _cancel_expiry(self):
+        if self._expiry_timer is not None:
+            self._expiry_timer.cancel()
+            self._expiry_timer = None
+
+    @callback
+    def _handle_coordinator_update(self):
+        self._cancel_expiry()
+        remaining = self.monitor.remaining(self.source)
+        if remaining > 0:
+            self._expiry_timer = self.hass.loop.call_later(remaining, self._handle_coordinator_update)
+        super()._handle_coordinator_update()
 
     @property
     def native_value(self):
+        if self.monitor.remaining(self.source) <= 0:
+            return None
         return self.monitor.samples.get(self.source, {}).get(self.key)
 
     @property
