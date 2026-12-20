@@ -1,5 +1,6 @@
 """Optional PoE measurements shared by all entities on a page."""
 
+from homeassistant.components.sensor import RestoreSensor
 from homeassistant.components.sensor import SensorDeviceClass as Class
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.const import (
@@ -7,6 +8,7 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
+    UnitOfEnergy,
     UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
@@ -41,6 +43,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
     device = data[KEY_DEVICE]
     groups = {"system": SYSTEM, "dashboard": {"sys_up_time": ("Uptime", None, None)}}
     groups.update({port: PORT for port, _ in device.ports})
+    async_add_entities(
+        [EnergySensor(data[KEY_COORDINATOR], device, source) for source in groups if source != "dashboard"]
+    )
+    async_add_entities([FaultReason(data[KEY_COORDINATOR], device, port) for port, _ in device.ports])
     async_add_entities([ConnectionSensor(device, key, label) for key, label in DIAGNOSTICS.items()])
     async_add_entities(
         [
@@ -64,7 +70,7 @@ class PoeSensor(CoordinatorEntity, SensorEntity):
         name, self._attr_device_class, self._attr_native_unit_of_measurement = description
         if self._attr_native_unit_of_measurement:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_name = name if source in ("system", "dashboard") else f"Port {source.zfill(2)} {name}"
+        self._attr_name = name if source in ("system", "dashboard") else f"Port {device.port_name(source)} {name}"
         self._attr_unique_id = f"{device.serial_number}_{source}_{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
 
@@ -136,3 +142,54 @@ class ConnectionSensor(SensorEntity):
     @property
     def native_value(self):
         return self.device.diagnostics.get(self.key)
+
+
+class EnergySensor(CoordinatorEntity, RestoreSensor):
+    """Cumulative estimated PoE output in kWh, shared with optional watt readings."""
+
+    _attr_has_entity_name = True
+    _attr_entity_registry_enabled_default = False
+    _attr_device_class = Class.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 4
+
+    def __init__(self, coordinator, device, source):
+        super().__init__(coordinator)
+        self.monitor = device.monitor
+        self.source = source
+        self._attr_name = "PoE energy" if source == "system" else f"Port {device.port_name(source)} energy"
+        self._attr_unique_id = f"{device.serial_number}_{source}_energy"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        previous = await self.async_get_last_sensor_data()
+        if previous and previous.native_value is not None:
+            self.monitor.energy.setdefault(self.source, float(previous.native_value))
+        self.async_on_remove(self.monitor.subscribe(self.source))
+
+    @property
+    def native_value(self):
+        return self.monitor.energy.get(self.source, 0.0)
+
+
+class FaultReason(CoordinatorEntity, SensorEntity):
+    """Expose the switch fault code without requesting a detail page."""
+
+    _attr_has_entity_name = True
+    _attr_entity_registry_enabled_default = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator, device, port):
+        super().__init__(coordinator)
+        self.device = device
+        self.port = port
+        self._attr_name = f"Port {device.port_name(port)} PoE fault reason"
+        self._attr_unique_id = f"{device.serial_number}_{port}_fault_reason"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
+
+    @property
+    def native_value(self):
+        info = self.device.inventory.get(self.port)
+        return info.fault_reason if info else None

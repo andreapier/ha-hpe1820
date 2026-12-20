@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Any, Dict, Optional
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN
@@ -25,6 +25,12 @@ class Hpe1820Coordinator(DataUpdateCoordinator):
             name=DOMAIN,
             update_interval=timedelta(seconds=scan_interval),
         )
+
+    @callback
+    def publish_ports(self, snapshot):
+        """Notify listeners without moving the next scheduled poll."""
+        self.data = snapshot
+        self.async_update_listeners()
 
     async def _async_update_data(self) -> Optional[Dict[str, Any]]:
         """Update device data asynchronously.

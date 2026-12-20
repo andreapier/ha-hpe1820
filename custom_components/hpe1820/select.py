@@ -14,6 +14,7 @@ CHOICES = {
         "power_detect_type_sel",
         {"Dot3af/at": "4pt_dot3af", "Dot3af/at + Pre-Standard": "4pt_dot3af_leg"},
     ),
+    "limit_mode": ("PoE limit mode", "power_limit_type_sel", {"Class": "dot3af", "User": "user"}),
     "schedule": ("PoE schedule", "schedule", {}),
 }
 

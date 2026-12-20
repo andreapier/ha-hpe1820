@@ -51,7 +51,7 @@ class PoePortSwitch(CoordinatorEntity, SwitchEntity):
         """Construct."""
         super().__init__(coordinator)
         self.entity_id = generate_entity_id(device.serial_number, name)
-        self._name = name
+        self._name = device.port_name(port_id)
         self._device = device
         self._unique_id = unique_id
         self._port_id = port_id
@@ -97,7 +97,7 @@ class PoePortSwitch(CoordinatorEntity, SwitchEntity):
     async def _set(self, state):
         if not await self._device.set_port_state(self._port_id, state):
             raise HomeAssistantError(f"Could not verify PoE change for port {self._port_id}")
-        self.coordinator.async_set_updated_data(dict(self._device.ports))
+        self.coordinator.publish_ports(dict(self._device.ports))
 
     async def async_turn_off(self, **kwargs):
         await self._set(False)

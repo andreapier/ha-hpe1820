@@ -24,7 +24,7 @@ from .const import (
 from .coordinator import Hpe1820Coordinator
 from .devices import Hpe1820Device
 
-PLATFORMS = [Platform.SWITCH, Platform.SENSOR, Platform.SELECT, Platform.NUMBER]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SENSOR, Platform.SELECT, Platform.NUMBER]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:

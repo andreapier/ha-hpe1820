@@ -9,9 +9,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import Hpe1820Client
 from .const import (
+    CONF_PROFILE,
     CONF_SCAN_INTERVAL,
     CONF_SYSTEM_IP,
+    DEFAULT_PROFILE,
     DOMAIN,
+    PROFILES,
     SCAN_INTERVAL_DEFAULT,
     SCAN_INTERVAL_MIN,
     safe_interval,
@@ -114,6 +117,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
+                    vol.Optional(CONF_PROFILE, default=self._entry.options.get(CONF_PROFILE, DEFAULT_PROFILE)): vol.In(
+                        list(PROFILES)
+                    ),
                     vol.Optional(
                         CONF_SCAN_INTERVAL,
                         description={"suggested_value": safe_interval(suggest_scan_interval)},

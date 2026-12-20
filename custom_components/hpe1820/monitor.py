@@ -64,9 +64,12 @@ def measurements(page, source):
 
 
 class Monitor:
-    def __init__(self):
+    def __init__(self, spacing=MIN_INTERVAL):
+        self.spacing = spacing
         self.subscribers = Counter()
         self.samples = {}
+        self.energy = {}
+        self.baseline = {}
         self.expires = {}
         self.priority = {}
         self.interval = MIN_INTERVAL
@@ -76,8 +79,22 @@ class Monitor:
         self.delivery = {}
 
     def discard(self, source):
+        self.baseline.pop(source, None)
         self.samples.pop(source, None)
         self.expires.pop(source, None)
+
+    def integrate(self, source, now):
+        """Integrate adjacent, valid watt readings. Never bridge a gap."""
+        sample = self.samples[source]
+        watts = sample.get("consumed_power" if source == "system" else "output_power")
+        previous = self.baseline.pop(source, None)
+        if watts is None or watts < 0:
+            return False
+        if previous and now < self.expires.get(source, 0):
+            start, last = previous
+            self.energy[source] = self.energy.get(source, 0) + (last + watts) / 2 * (now - start) / 3600000
+        self.baseline[source] = (now, watts)
+        return True
 
     def changed(self, port):
         self.discard(port)
@@ -138,7 +155,7 @@ class Monitor:
         started = monotonic()
         if not self.subscribers:
             return
-        slot = self.interval * max(1, -(-MIN_INTERVAL // self.interval))
+        slot = self.interval * max(1, -(-self.spacing // self.interval))
         source = self._choose(client, snapshot, started, slot)
         if source is None or started < self.next_read:
             return
@@ -152,7 +169,7 @@ class Monitor:
             path = paths[source]
         else:
             path = f"poe_port_cfg_details.lsp?intfStr={client.inventory[source].index}"
-        self.next_read = started + MIN_INTERVAL - SCHEDULER_JITTER
+        self.next_read = started + self.spacing - SCHEDULER_JITTER
         try:
             async with asyncio.timeout(4):
                 page = await client.page(path)
@@ -168,7 +185,8 @@ class Monitor:
                 self.next_read = monotonic() + BACKOFF
             _LOGGER.warning("Pausing %s for 15 minutes: %s", source if local else "optional PoE sampling", exc)
         else:
-            # Allow two full rotations, including polling intervals that do not divide 120.
+            # Allow two full rotations, including intervals that do not divide the profile spacing.
+            measured = self.integrate(source, started)
             self.expires[source] = started + 2 * slot * len(self.subscribers)
             self.retry_after.pop(source, None)
-            return "output_power" in self.samples[source] or "consumed_power" in self.samples[source]
+            return measured
