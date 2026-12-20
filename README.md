@@ -252,3 +252,7 @@ ports. Earlier changes stay in effect. Check the failed port before retrying.
 
 After a change, delivery and fault readings are unknown until a fresh port
 summary confirms them. The administrative switch shows the verified setting.
+
+English and Italian labels are localized by Home Assistant. For automations using
+raw select values, use `high`, `low`, `none` for priority, `class`, `user` for limits,
+and `dot3af_at`, `dot3af_at_legacy` for detection. Schedule names remain unchanged.

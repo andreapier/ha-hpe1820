@@ -29,7 +29,7 @@ class TestOptionsFlow:
         ]
         for value in (-1, 0, 29):
             with pytest.raises(vol.Invalid):
-                form["data_schema"]({"monitoring_profile": "Conservative", "scan_interval": value})
+                form["data_schema"]({"monitoring_profile": "conservative", "scan_interval": value})
 
     async def test_form_submit_successful_empty(self, hass, config_entry):
         # Ensure an empty form can be submitted successfully
@@ -45,7 +45,7 @@ class TestOptionsFlow:
         # Check HA config
         assert result["type"] == "create_entry"
         assert result["title"] == "Hpe1820"
-        assert result["data"] == {"monitoring_profile": "Conservative", "scan_interval": 120}
+        assert result["data"] == {"monitoring_profile": "conservative", "scan_interval": 120}
 
     # async def test_form_submit_invalid_type(self, hass, config_entry):
     #     # Ensure it fails if a user submits an option with an invalid type
@@ -98,10 +98,10 @@ class TestOptionsFlow:
         assert result["type"] == "create_entry"
         assert result["title"] == "Hpe1820"
         assert result["data"] == {
-            "monitoring_profile": "Conservative",
+            "monitoring_profile": "conservative",
             "scan_interval": 30,
         }
-        assert config_entry.options == {"monitoring_profile": "Conservative", "scan_interval": 30}
+        assert config_entry.options == {"monitoring_profile": "conservative", "scan_interval": 30}
 
 
 def test_legacy_intervals():

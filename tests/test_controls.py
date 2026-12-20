@@ -38,11 +38,11 @@ async def test_controls(data, client):
 
 async def test_selects(data, client):
     priority = PortSelect(data, "1", "priority")
-    assert priority.current_option == "None"
-    await priority.async_select_option("High")
+    assert priority.current_option == "none"
+    await priority.async_select_option("high")
     client.configure.assert_awaited_with("1", priority_sel="critical")
     detection = PortSelect(data, "1", "detection")
-    await detection.async_select_option("Dot3af/at + Pre-Standard")
+    await detection.async_select_option("dot3af_at_legacy")
     client.configure.assert_awaited_with("1", power_detect_type_sel="4pt_dot3af_leg")
     schedule = PortSelect(data, "1", "schedule")
     assert not schedule.available
@@ -87,8 +87,8 @@ async def test_restore_class_without_postponing_refresh(data, client, mocker):
     schedule.reset_mock()
     try:
         mode = PortSelect(data, "1", "limit_mode")
-        assert mode.current_option == "Class"
-        await mode.async_select_option("Class")
+        assert mode.current_option == "class"
+        await mode.async_select_option("class")
         client.configure.assert_awaited_once_with("1", power_limit_type_sel="dot3af")
         notify.assert_called_once()
         schedule.assert_not_called()

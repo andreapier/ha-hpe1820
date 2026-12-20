@@ -20,5 +20,5 @@ def safe_interval(value):
 
 
 CONF_PROFILE = "monitoring_profile"
-PROFILES = {"Conservative": 120, "Balanced": 60, "Responsive": 30}
-DEFAULT_PROFILE = "Conservative"
+PROFILES = {"conservative": 120, "balanced": 60, "responsive": 30}
+DEFAULT_PROFILE = "conservative"

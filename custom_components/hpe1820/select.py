@@ -8,12 +8,12 @@ from .controls import PortControl
 
 # Firmware presents the three priority levels one step below their internal names.
 CHOICES = {
-    "priority": ("priority_sel", {"High": "critical", "Low": "high", "None": "low"}),
+    "priority": ("priority_sel", {"high": "critical", "low": "high", "none": "low"}),
     "detection": (
         "power_detect_type_sel",
-        {"Dot3af/at": "4pt_dot3af", "Dot3af/at + Pre-Standard": "4pt_dot3af_leg"},
+        {"dot3af_at": "4pt_dot3af", "dot3af_at_legacy": "4pt_dot3af_leg"},
     ),
-    "limit_mode": ("power_limit_type_sel", {"Class": "dot3af", "User": "user"}),
+    "limit_mode": ("power_limit_type_sel", {"class": "dot3af", "user": "user"}),
     "schedule": ("schedule", {}),
 }
 
@@ -37,7 +37,10 @@ class PortSelect(PortControl, SelectEntity):
 
     @property
     def current_option(self):
-        return getattr(self.current, self.key, None)
+        value = getattr(self.current, self.key, None)
+        if self.key == "schedule" or value is None:
+            return value
+        return value.lower().replace(" + pre-standard", "_legacy").replace("/", "_")
 
     @property
     def available(self):

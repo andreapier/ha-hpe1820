@@ -23,7 +23,9 @@ class Hpe1820Device:
         self._serial_number = None
         self._lock = asyncio.Lock()
         self._closed = False
-        self.monitor = Monitor(PROFILES.get(config.options.get(CONF_PROFILE), PROFILES[DEFAULT_PROFILE]))
+        self.monitor = Monitor(
+            PROFILES.get(config.options.get(CONF_PROFILE, DEFAULT_PROFILE).lower(), PROFILES[DEFAULT_PROFILE])
+        )
         self.dashboard = {}
         self.aliases = {}
         self.pending_status = set()

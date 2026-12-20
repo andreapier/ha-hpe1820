@@ -119,7 +119,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Optional(
-                        CONF_PROFILE, default=self._entry.options.get(CONF_PROFILE, DEFAULT_PROFILE)
+                        CONF_PROFILE, default=self._entry.options.get(CONF_PROFILE, DEFAULT_PROFILE).lower()
                     ): SelectSelector(
                         SelectSelectorConfig(options=list(PROFILES), translation_key="monitoring_profile")
                     ),

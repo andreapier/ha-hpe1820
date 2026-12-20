@@ -121,9 +121,9 @@
             "priority": {
                 "name": "Port {port} PoE priority",
                 "state": {
-                    "High": "High",
-                    "Low": "Low",
-                    "None": "None"
+                    "high": "High",
+                    "low": "Low",
+                    "none": "None"
                 }
             },
             "schedule": {
@@ -132,15 +132,15 @@
             "detection": {
                 "name": "Port {port} PoE detection",
                 "state": {
-                    "Dot3af/at": "Dot3af/at",
-                    "Dot3af/at + Pre-Standard": "Dot3af/at + Pre-Standard"
+                    "dot3af_at": "Dot3af/at",
+                    "dot3af_at_legacy": "Dot3af/at + Pre-Standard"
                 }
             },
             "limit_mode": {
                 "name": "Port {port} PoE limit mode",
                 "state": {
-                    "Class": "Class",
-                    "User": "User"
+                    "class": "Class",
+                    "user": "User"
                 }
             }
         }
@@ -148,9 +148,9 @@
     "selector": {
         "monitoring_profile": {
             "options": {
-                "Conservative": "Conservative (120 s)",
-                "Balanced": "Balanced (60 s)",
-                "Responsive": "Responsive (30 s)"
+                "conservative": "Conservative (120 s)",
+                "balanced": "Balanced (60 s)",
+                "responsive": "Responsive (30 s)"
             }
         }
     },
