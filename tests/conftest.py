@@ -106,8 +106,9 @@ def client(mocker):
     testing purposes.
     """
     m_client = mocker.patch(_("config_flow.Hpe1820Client"))
-    m_client.login = AsyncMock()
-    m_client.logout = AsyncMock()
+    m_client.authenticated = False
+    m_client.login = AsyncMock(side_effect=lambda *_: setattr(m_client, "authenticated", True))
+    m_client.logout = AsyncMock(side_effect=lambda: setattr(m_client, "authenticated", False))
     m_client.get_poe_state = AsyncMock()
     m_client.set_poe_state = AsyncMock()
     m_client.get_serial_number = AsyncMock()
