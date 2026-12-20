@@ -164,7 +164,7 @@ Each PoE port offers output power, voltage, current, temperature, class and maxi
 When the firmware reports a class instead of a numeric maximum, maximum watts stay unavailable.
 
 Start with output power on one port. Sensors sharing a page share one request. The integration
-rotates through enabled pages during normal refreshes, reading at most one extra page every
+rotates through enabled pages during normal refreshes, reading one extra page at most about every
 120 seconds per switch. At the default interval, enabling all 12 ports and the budget gives
 a sample about every 26 minutes per page. The first reading arrives on a subsequent refresh.
 Optional requests time out after four seconds. A failed sample pauses extra requests for
