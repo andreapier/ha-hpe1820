@@ -21,33 +21,33 @@ from .const import DOMAIN, KEY_COORDINATOR, KEY_DEVICE
 
 POWER = (Class.POWER, UnitOfPower.WATT)
 SYSTEM = {
-    "total_power": ("PoE budget", *POWER),
-    "consumed_power": ("PoE consumption", *POWER),
-    "remaining": ("PoE remaining", *POWER),
-    "utilization": ("PoE utilization", None, PERCENTAGE),
-    "power_status": ("PoE status", None, None),
-    "management": ("PoE management mode", None, None),
+    "total_power": POWER,
+    "consumed_power": POWER,
+    "remaining": POWER,
+    "utilization": (None, PERCENTAGE),
+    "power_status": (None, None),
+    "management": (None, None),
 }
 PORT = {
-    "output_power": ("power", *POWER),
-    "output_voltage": ("voltage", Class.VOLTAGE, UnitOfElectricPotential.VOLT),
-    "output_current": ("current", Class.CURRENT, UnitOfElectricCurrent.MILLIAMPERE),
-    "temperature": ("temperature", Class.TEMPERATURE, UnitOfTemperature.CELSIUS),
-    "max_power": ("maximum power", *POWER),
-    "class_val": ("power class", None, None),
+    "output_power": POWER,
+    "output_voltage": (Class.VOLTAGE, UnitOfElectricPotential.VOLT),
+    "output_current": (Class.CURRENT, UnitOfElectricCurrent.MILLIAMPERE),
+    "temperature": (Class.TEMPERATURE, UnitOfTemperature.CELSIUS),
+    "max_power": POWER,
+    "class_val": (None, None),
 }
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     data = hass.data[DOMAIN][entry.entry_id]
     device = data[KEY_DEVICE]
-    groups = {"system": SYSTEM, "dashboard": {"sys_up_time": ("Uptime", None, None)}}
+    groups = {"system": SYSTEM, "dashboard": {"sys_up_time": (None, None)}}
     groups.update({port: PORT for port, _ in device.ports})
     async_add_entities(
         [EnergySensor(data[KEY_COORDINATOR], device, source) for source in groups if source != "dashboard"]
     )
     async_add_entities([FaultReason(data[KEY_COORDINATOR], device, port) for port, _ in device.ports])
-    async_add_entities([ConnectionSensor(device, key, label) for key, label in DIAGNOSTICS.items()])
+    async_add_entities([ConnectionSensor(device, key) for key in DIAGNOSTICS])
     async_add_entities(
         [
             PoeSensor(data[KEY_COORDINATOR], device, source, key, description)
@@ -67,10 +67,12 @@ class PoeSensor(CoordinatorEntity, SensorEntity):
         self._expiry_timer = None
         self.source = source
         self.key = key
-        name, self._attr_device_class, self._attr_native_unit_of_measurement = description
+        self._attr_device_class, self._attr_native_unit_of_measurement = description
         if self._attr_native_unit_of_measurement:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_name = name if source in ("system", "dashboard") else f"Port {device.port_name(source)} {name}"
+        self._attr_translation_key = key
+        if source not in ("system", "dashboard"):
+            self._attr_translation_placeholders = {"port": device.port_name(source)}
         self._attr_unique_id = f"{device.serial_number}_{source}_{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
 
@@ -104,13 +106,7 @@ class PoeSensor(CoordinatorEntity, SensorEntity):
         return super().available and self.native_value is not None
 
 
-DIAGNOSTICS = {
-    "last_success": "Last successful communication",
-    "last_power": "Last power measurement",
-    "response_ms": "Port summary response time",
-    "failures": "Consecutive failed operations",
-    "renewals": "Session renewals",
-}
+DIAGNOSTICS = ("last_success", "last_power", "response_ms", "failures", "renewals")
 
 
 class ConnectionSensor(SensorEntity):
@@ -121,10 +117,10 @@ class ConnectionSensor(SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
 
-    def __init__(self, device, key, label):
+    def __init__(self, device, key):
         self.device = device
         self.key = key
-        self._attr_name = label
+        self._attr_translation_key = key
         self._attr_unique_id = f"{device.serial_number}_diagnostic_{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
         if key in ("last_success", "last_power"):
@@ -158,7 +154,9 @@ class EnergySensor(CoordinatorEntity, RestoreSensor):
         super().__init__(coordinator)
         self.monitor = device.monitor
         self.source = source
-        self._attr_name = "PoE energy" if source == "system" else f"Port {device.port_name(source)} energy"
+        self._attr_translation_key = "energy" if source == "system" else "port_energy"
+        if source != "system":
+            self._attr_translation_placeholders = {"port": device.port_name(source)}
         self._attr_unique_id = f"{device.serial_number}_{source}_energy"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
 
@@ -185,11 +183,12 @@ class FaultReason(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self.device = device
         self.port = port
-        self._attr_name = f"Port {device.port_name(port)} PoE fault reason"
+        self._attr_translation_key = "fault_reason"
+        self._attr_translation_placeholders = {"port": device.port_name(port)}
         self._attr_unique_id = f"{device.serial_number}_{port}_fault_reason"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device.serial_number)})
 
     @property
     def native_value(self):
         info = self.device.inventory.get(self.port)
-        return info.fault_reason if info else None
+        return info.fault_reason if info and self.port not in self.device.pending_status else None

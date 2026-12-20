@@ -26,6 +26,7 @@ class Hpe1820Device:
         self.monitor = Monitor(PROFILES.get(config.options.get(CONF_PROFILE), PROFILES[DEFAULT_PROFILE]))
         self.dashboard = {}
         self.aliases = {}
+        self.pending_status = set()
         self.diagnostics = {"failures": 0, "renewals": 0}
         self.diagnostic_listeners = set()
 
@@ -104,6 +105,7 @@ class Hpe1820Device:
                     self.monitor.changed(port)
             if await self.monitor.poll(self._client, snapshot):
                 self.diagnostics["last_power"] = dt_util.utcnow()
+            self.pending_status.clear()
             self._ports = snapshot
             return snapshot
 
@@ -112,14 +114,31 @@ class Hpe1820Device:
             raise ValueError(f"Unknown port {port}")
         return self._ports[port]
 
+    def _invalidate(self, port):
+        self.pending_status.add(port)
+        self.monitor.changed(port)
+
+    async def set_ports(self, ports, state):
+        """Serialize the whole batch. Never replay a possibly applied write."""
+        completed = []
+        async with self.transaction():
+            for port in ports:
+                self.get_port_state(port)
+            for port in ports:
+                try:
+                    changed = await self._client.set_poe_state(port, state)
+                except Exception as exc:
+                    self._invalidate(port)
+                    raise BatchError(port, completed) from exc
+                if changed or self._ports[port] != state:
+                    self._invalidate(port)
+                self._ports = {**self._ports, port: state}
+                completed.append(port)
+
     async def set_port_state(self, port, state):
         self.get_port_state(port)
         try:
-            async with self.transaction():
-                changed = await self._client.set_poe_state(port, state)
-                if changed or self._ports[port] != state:
-                    self.monitor.changed(port)
-                self._ports = {**self._ports, port: state}
+            await self.set_ports([port], state)
             return True
         except Exception as exc:
             _LOGGER.error("PoE change failed for port %s: %s", port, exc)
@@ -132,7 +151,22 @@ class Hpe1820Device:
     async def configure(self, port, **changes):
         async with self.transaction():
             self.get_port_state(port)
-            if await self._client.configure(port, **changes):
-                self.monitor.changed(port)
+            try:
+                changed = await self._client.configure(port, **changes)
+            except Exception:
+                self._invalidate(port)
+                raise
+            if changed:
+                self._invalidate(port)
             self._ports = await self._client.get_poe_state()
+            self.pending_status.clear()
             return self._ports
+
+
+class BatchError(Exception):
+    """Stop a batch at the first unverified port."""
+
+    def __init__(self, port, completed):
+        super().__init__(port)
+        self.port = port
+        self.completed = completed

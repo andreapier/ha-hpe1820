@@ -5,7 +5,9 @@
         },
         "error": {
             "invalid_auth": "Autenticazione non valida",
-            "unknown": "Errore inaspettato: controlla i tuoi log"
+            "unknown": "Errore inaspettato: controlla i tuoi log",
+            "client_error": "Lo switch ha rifiutato la richiesta.",
+            "server_error": "Lo switch non è al momento disponibile."
         },
         "step": {
             "user": {
@@ -28,6 +30,177 @@
                 },
                 "description": "Definisci i parametri dell'integrazione.",
                 "title": "Configura il tuo switch Hpe1820"
+            }
+        }
+    },
+    "entity": {
+        "sensor": {
+            "total_power": {
+                "name": "Budget PoE"
+            },
+            "consumed_power": {
+                "name": "Potenza PoE assorbita"
+            },
+            "remaining": {
+                "name": "Potenza PoE residua"
+            },
+            "utilization": {
+                "name": "Utilizzo PoE"
+            },
+            "power_status": {
+                "name": "Stato PoE"
+            },
+            "management": {
+                "name": "Modalità di gestione PoE"
+            },
+            "sys_up_time": {
+                "name": "Tempo di attività"
+            },
+            "energy": {
+                "name": "Energia PoE"
+            },
+            "last_success": {
+                "name": "Ultima comunicazione riuscita"
+            },
+            "last_power": {
+                "name": "Ultima misura di potenza"
+            },
+            "response_ms": {
+                "name": "Tempo di risposta del riepilogo porte"
+            },
+            "failures": {
+                "name": "Operazioni consecutive non riuscite"
+            },
+            "renewals": {
+                "name": "Rinnovi della sessione"
+            },
+            "output_power": {
+                "name": "Porta {port} potenza"
+            },
+            "output_current": {
+                "name": "Porta {port} corrente"
+            },
+            "output_voltage": {
+                "name": "Porta {port} tensione"
+            },
+            "temperature": {
+                "name": "Porta {port} temperatura"
+            },
+            "max_power": {
+                "name": "Porta {port} potenza massima"
+            },
+            "class_val": {
+                "name": "Porta {port} classe di potenza"
+            },
+            "port_energy": {
+                "name": "Porta {port} energia"
+            },
+            "fault_reason": {
+                "name": "Porta {port} causa anomalia PoE"
+            }
+        },
+        "binary_sensor": {
+            "delivering": {
+                "name": "Porta {port} alimentazione in corso"
+            },
+            "fault": {
+                "name": "Porta {port} anomalia PoE"
+            }
+        },
+        "switch": {
+            "high_power": {
+                "name": "Porta {port} PoE+"
+            }
+        },
+        "number": {
+            "limit": {
+                "name": "Porta {port} limite di potenza PoE"
+            }
+        },
+        "select": {
+            "priority": {
+                "name": "Porta {port} priorità PoE",
+                "state": {
+                    "High": "Alta",
+                    "Low": "Bassa",
+                    "None": "Nessuna"
+                }
+            },
+            "schedule": {
+                "name": "Porta {port} programmazione PoE"
+            },
+            "detection": {
+                "name": "Porta {port} rilevamento PoE",
+                "state": {
+                    "Dot3af/at": "Dot3af/at",
+                    "Dot3af/at + Pre-Standard": "Dot3af/at + Pre-standard"
+                }
+            },
+            "limit_mode": {
+                "name": "Porta {port} modalità limite PoE",
+                "state": {
+                    "Class": "Classe",
+                    "User": "Personalizzato"
+                }
+            }
+        }
+    },
+    "selector": {
+        "monitoring_profile": {
+            "options": {
+                "Conservative": "Prudente (120 s)",
+                "Balanced": "Bilanciato (60 s)",
+                "Responsive": "Rapido (30 s)"
+            }
+        }
+    },
+    "exceptions": {
+        "duplicate": {
+            "message": "Questo switch è già configurato."
+        },
+        "wrong_switch": {
+            "message": "Lo switch a questo indirizzo ha un numero di serie diverso."
+        },
+        "change_failed": {
+            "message": "Impossibile verificare la modifica PoE sulla porta {port}."
+        },
+        "invalid_choice": {
+            "message": "Opzione PoE sconosciuta."
+        },
+        "choose_switch": {
+            "message": "Seleziona uno switch attivo."
+        },
+        "invalid_ports": {
+            "message": "Porte PoE sconosciute ({ports}). Nessuna modifica effettuata."
+        },
+        "batch_failed": {
+            "message": "Operazione interrotta alla porta {port}. Porte confermate ({completed}). Controlla lo switch prima di riprovare."
+        },
+        "batch_unavailable": {
+            "message": "Impossibile avviare l’operazione PoE."
+        }
+    },
+    "services": {
+        "update_state": {
+            "name": "Aggiorna porte",
+            "description": "Aggiorna lo stato delle porte PoE."
+        },
+        "set_poe": {
+            "name": "Imposta PoE sulle porte",
+            "description": "Attiva o disattiva il PoE sulle porte selezionate in ordine.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Switch",
+                    "description": "Obbligatorio se sono attivi più switch."
+                },
+                "ports": {
+                    "name": "Porte",
+                    "description": "Elenco delle porte PoE, ad esempio [3, 4, 9]."
+                },
+                "enabled": {
+                    "name": "Attivo",
+                    "description": "Attiva o disattiva l’alimentazione su tutte le porte selezionate."
+                }
             }
         }
     }

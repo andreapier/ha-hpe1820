@@ -203,7 +203,8 @@ async def test_legacy_serial_claim(hass, config_entry, device, mocker):
     other = MockConfigEntry(domain=DOMAIN, data=dict(config_entry.data), unique_id=device.serial_number)
     other.add_to_hass(hass)
     device._client.authenticated = True
-    with pytest.raises(ConfigEntryError, match="already configured"):
+    with pytest.raises(ConfigEntryError) as error:
         await async_setup_entry(hass, config_entry)
+    assert error.value.translation_key == "duplicate"
     device._client.logout.assert_awaited_once()
     assert config_entry.unique_id is None

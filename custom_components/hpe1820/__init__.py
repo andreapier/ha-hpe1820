@@ -33,6 +33,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     This method exposes eventual YAML configuration options under the DOMAIN key.
     """
     hass.data[DOMAIN] = config.get(DOMAIN, {})
+    hass.services.async_register(DOMAIN, "set_poe", partial(services.set_poe, hass), schema=services.SET_POE_SCHEMA)
     return True
 
 
@@ -69,12 +70,12 @@ async def async_setup_entry(hass: HomeAssistant, config: ConfigEntry) -> bool:
     existing = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, serial)
     if existing is not None and existing.entry_id != config.entry_id:
         await device.close()
-        raise ConfigEntryError("This switch is already configured in another entry")
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key="duplicate")
     if config.unique_id is None:
         hass.config_entries.async_update_entry(config, unique_id=serial)
     elif config.unique_id != serial:
         await device.close()
-        raise ConfigEntryError("The switch at this address has a different serial number")
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key="wrong_switch")
 
     # Store a device instance to access the LAN service.
     # It includes a DataUpdateCoordinator shared across entities to get a full

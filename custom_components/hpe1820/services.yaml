@@ -1,5 +1,16 @@
-# Describes the format for available Hpe1820 services
-
-update_state:
-  name: Update Ports Status
-  description: Force an update of the ports' status.
+update_state: {}
+set_poe:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hpe1820
+    ports:
+      required: true
+      example: [3, 4, 9]
+      selector:
+        object:
+    enabled:
+      required: true
+      selector:
+        boolean:

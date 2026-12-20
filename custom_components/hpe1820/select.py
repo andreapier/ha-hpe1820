@@ -8,26 +8,19 @@ from .controls import PortControl
 
 # Firmware presents the three priority levels one step below their internal names.
 CHOICES = {
-    "priority": ("PoE priority", "priority_sel", {"High": "critical", "Low": "high", "None": "low"}),
+    "priority": ("priority_sel", {"High": "critical", "Low": "high", "None": "low"}),
     "detection": (
-        "PoE detection",
         "power_detect_type_sel",
         {"Dot3af/at": "4pt_dot3af", "Dot3af/at + Pre-Standard": "4pt_dot3af_leg"},
     ),
-    "limit_mode": ("PoE limit mode", "power_limit_type_sel", {"Class": "dot3af", "User": "user"}),
-    "schedule": ("PoE schedule", "schedule", {}),
+    "limit_mode": ("power_limit_type_sel", {"Class": "dot3af", "User": "user"}),
+    "schedule": ("schedule", {}),
 }
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        [
-            PortSelect(data, port, key, label)
-            for port, _ in data[KEY_DEVICE].ports
-            for key, (label, _, _) in CHOICES.items()
-        ]
-    )
+    async_add_entities([PortSelect(data, port, key) for port, _ in data[KEY_DEVICE].ports for key in CHOICES])
 
 
 class PortSelect(PortControl, SelectEntity):
@@ -40,7 +33,7 @@ class PortSelect(PortControl, SelectEntity):
     def options(self):
         if self.key == "schedule":
             return list(self.device.monitor.samples.get("schedules", {}))
-        return list(CHOICES[self.key][2])
+        return list(CHOICES[self.key][1])
 
     @property
     def current_option(self):
@@ -52,6 +45,6 @@ class PortSelect(PortControl, SelectEntity):
 
     async def async_select_option(self, option):
         if option not in self.options:
-            raise HomeAssistantError("Unknown PoE option")
-        _, field, values = CHOICES[self.key]
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_choice")
+        field, values = CHOICES[self.key]
         await self.apply(**{field: values.get(option, option)})

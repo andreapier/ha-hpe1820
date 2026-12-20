@@ -5,7 +5,9 @@
         },
         "error": {
             "invalid_auth": "Invalid authentication",
-            "unknown": "Unexpected error: check your logs"
+            "unknown": "Unexpected error: check your logs",
+            "client_error": "The switch rejected the request.",
+            "server_error": "The switch is temporarily unavailable."
         },
         "step": {
             "user": {
@@ -28,6 +30,177 @@
                 },
                 "description": "Define integration parameters.\n\nSet 'Scan Interval' to 120 for one update every 2 minutes",
                 "title": "Configure your Hpe1820 switch"
+            }
+        }
+    },
+    "entity": {
+        "sensor": {
+            "total_power": {
+                "name": "PoE budget"
+            },
+            "consumed_power": {
+                "name": "PoE consumption"
+            },
+            "remaining": {
+                "name": "PoE remaining"
+            },
+            "utilization": {
+                "name": "PoE utilization"
+            },
+            "power_status": {
+                "name": "PoE status"
+            },
+            "management": {
+                "name": "PoE management mode"
+            },
+            "sys_up_time": {
+                "name": "Uptime"
+            },
+            "energy": {
+                "name": "PoE energy"
+            },
+            "last_success": {
+                "name": "Last successful communication"
+            },
+            "last_power": {
+                "name": "Last power measurement"
+            },
+            "response_ms": {
+                "name": "Port summary response time"
+            },
+            "failures": {
+                "name": "Consecutive failed operations"
+            },
+            "renewals": {
+                "name": "Session renewals"
+            },
+            "output_power": {
+                "name": "Port {port} power"
+            },
+            "output_current": {
+                "name": "Port {port} current"
+            },
+            "output_voltage": {
+                "name": "Port {port} voltage"
+            },
+            "temperature": {
+                "name": "Port {port} temperature"
+            },
+            "max_power": {
+                "name": "Port {port} maximum power"
+            },
+            "class_val": {
+                "name": "Port {port} power class"
+            },
+            "port_energy": {
+                "name": "Port {port} energy"
+            },
+            "fault_reason": {
+                "name": "Port {port} PoE fault reason"
+            }
+        },
+        "binary_sensor": {
+            "delivering": {
+                "name": "Port {port} delivering power"
+            },
+            "fault": {
+                "name": "Port {port} PoE fault"
+            }
+        },
+        "switch": {
+            "high_power": {
+                "name": "Port {port} PoE+"
+            }
+        },
+        "number": {
+            "limit": {
+                "name": "Port {port} PoE power limit"
+            }
+        },
+        "select": {
+            "priority": {
+                "name": "Port {port} PoE priority",
+                "state": {
+                    "High": "High",
+                    "Low": "Low",
+                    "None": "None"
+                }
+            },
+            "schedule": {
+                "name": "Port {port} PoE schedule"
+            },
+            "detection": {
+                "name": "Port {port} PoE detection",
+                "state": {
+                    "Dot3af/at": "Dot3af/at",
+                    "Dot3af/at + Pre-Standard": "Dot3af/at + Pre-Standard"
+                }
+            },
+            "limit_mode": {
+                "name": "Port {port} PoE limit mode",
+                "state": {
+                    "Class": "Class",
+                    "User": "User"
+                }
+            }
+        }
+    },
+    "selector": {
+        "monitoring_profile": {
+            "options": {
+                "Conservative": "Conservative (120 s)",
+                "Balanced": "Balanced (60 s)",
+                "Responsive": "Responsive (30 s)"
+            }
+        }
+    },
+    "exceptions": {
+        "duplicate": {
+            "message": "This switch is already configured."
+        },
+        "wrong_switch": {
+            "message": "The switch at this address has a different serial number."
+        },
+        "change_failed": {
+            "message": "Could not verify the PoE change on port {port}."
+        },
+        "invalid_choice": {
+            "message": "Unknown PoE option."
+        },
+        "choose_switch": {
+            "message": "Select one loaded switch."
+        },
+        "invalid_ports": {
+            "message": "Unknown PoE ports ({ports}). No changes made."
+        },
+        "batch_failed": {
+            "message": "Stopped at port {port}. Confirmed ports ({completed}). Check the switch before retrying."
+        },
+        "batch_unavailable": {
+            "message": "Unable to start the PoE operation."
+        }
+    },
+    "services": {
+        "update_state": {
+            "name": "Refresh ports",
+            "description": "Refresh the status of PoE ports."
+        },
+        "set_poe": {
+            "name": "Set PoE on ports",
+            "description": "Turn PoE on or off for selected ports in order.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Switch",
+                    "description": "Required when multiple switches are loaded."
+                },
+                "ports": {
+                    "name": "Ports",
+                    "description": "List of PoE port numbers, for example [3, 4, 9]."
+                },
+                "enabled": {
+                    "name": "Enabled",
+                    "description": "Enable or disable power on all selected ports."
+                }
             }
         }
     }
