@@ -6,6 +6,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 
 from .client import Hpe1820Client
 from .const import (
@@ -117,8 +118,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Optional(CONF_PROFILE, default=self._entry.options.get(CONF_PROFILE, DEFAULT_PROFILE)): vol.In(
-                        list(PROFILES)
+                    vol.Optional(
+                        CONF_PROFILE, default=self._entry.options.get(CONF_PROFILE, DEFAULT_PROFILE).lower()
+                    ): SelectSelector(
+                        SelectSelectorConfig(options=list(PROFILES), translation_key="monitoring_profile")
                     ),
                     vol.Optional(
                         CONF_SCAN_INTERVAL,

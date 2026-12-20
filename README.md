@@ -231,3 +231,28 @@ Existing entries adopt their serial number on the first successful refresh. If t
 entries refer to the same switch, only one loads. Check your automations before
 removing a duplicate entry. A different serial at a saved address blocks setup to
 avoid controlling a replacement switch unintentionally.
+
+### Change PoE on several ports
+
+Use the **Set PoE on ports** action to change several ports on one switch.
+
+```yaml
+action: hpe1820.set_poe
+data:
+  ports: [3, 4, 9]
+  enabled: false
+```
+
+If several switches are loaded, select a switch in the action editor or include
+its Home Assistant `config_entry_id` in `data`. The action checks the entire list
+before making changes, ignores duplicate numbers and processes ports in order
+in one session. Each port keeps its own priority, schedule and power settings.
+If any change cannot be verified, the action stops and reports the confirmed
+ports. Earlier changes stay in effect. Check the failed port before retrying.
+
+After a change, delivery and fault readings are unknown until a fresh port
+summary confirms them. The administrative switch shows the verified setting.
+
+English and Italian labels are localized by Home Assistant. For automations using
+raw select values, use `high`, `low`, `none` for priority, `class`, `user` for limits,
+and `dot3af_at`, `dot3af_at_legacy` for detection. Schedule names remain unchanged.

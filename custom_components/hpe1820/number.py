@@ -9,7 +9,7 @@ from .controls import PortControl
 
 async def async_setup_entry(hass, entry, async_add_entities):
     data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([PowerLimit(data, port, "limit", "PoE power limit") for port, _ in data[KEY_DEVICE].ports])
+    async_add_entities([PowerLimit(data, port, "limit") for port, _ in data[KEY_DEVICE].ports])
 
 
 class PowerLimit(PortControl, NumberEntity):

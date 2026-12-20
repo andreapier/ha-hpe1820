@@ -30,7 +30,7 @@ async def async_setup_entry(
         ports.append(PoePortSwitch(hass, unique_id, port_id, port_id.zfill(2), coordinator, device))
 
     data = hass.data[DOMAIN][entry.entry_id]
-    ports.extend(HighPower(data, port, "high_power", "PoE+") for port in device.inventory)
+    ports.extend(HighPower(data, port, "high_power") for port in device.inventory)
     async_add_entities(ports)
 
 
@@ -96,7 +96,12 @@ class PoePortSwitch(CoordinatorEntity, SwitchEntity):
 
     async def _set(self, state):
         if not await self._device.set_port_state(self._port_id, state):
-            raise HomeAssistantError(f"Could not verify PoE change for port {self._port_id}")
+            self.coordinator.async_update_listeners()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="change_failed",
+                translation_placeholders={"port": self._port_id},
+            )
         self.coordinator.publish_ports(dict(self._device.ports))
 
     async def async_turn_off(self, **kwargs):

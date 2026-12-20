@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
+from custom_components.hpe1820.const import DOMAIN
 from custom_components.hpe1820.number import PowerLimit
 from custom_components.hpe1820.pages import Page, ports
 from custom_components.hpe1820.select import PortSelect
@@ -20,12 +21,12 @@ def data(device, coordinator, client):
 
 
 async def test_controls(data, client):
-    high = HighPower(data, "1", "high_power", "PoE+")
+    high = HighPower(data, "1", "high_power")
     assert high.is_on is False
     assert not high.entity_registry_enabled_default
     await high.async_turn_on()
     client.configure.assert_awaited_with("1", high_power_mode_sel="dot3at")
-    limit = PowerLimit(data, "1", "limit", "Power limit")
+    limit = PowerLimit(data, "1", "limit")
     assert limit.native_value is None
     assert limit.native_max_value == 15.4
     await limit.async_set_native_value(10.123)
@@ -36,14 +37,14 @@ async def test_controls(data, client):
 
 
 async def test_selects(data, client):
-    priority = PortSelect(data, "1", "priority", "Priority")
-    assert priority.current_option == "None"
-    await priority.async_select_option("High")
+    priority = PortSelect(data, "1", "priority")
+    assert priority.current_option == "none"
+    await priority.async_select_option("high")
     client.configure.assert_awaited_with("1", priority_sel="critical")
-    detection = PortSelect(data, "1", "detection", "Detection")
-    await detection.async_select_option("Dot3af/at + Pre-Standard")
+    detection = PortSelect(data, "1", "detection")
+    await detection.async_select_option("dot3af_at_legacy")
     client.configure.assert_awaited_with("1", power_detect_type_sel="4pt_dot3af_leg")
-    schedule = PortSelect(data, "1", "schedule", "Schedule")
+    schedule = PortSelect(data, "1", "schedule")
     assert not schedule.available
     monitor = data["device"].monitor
     monitor.subscribe("schedules")
@@ -85,9 +86,9 @@ async def test_restore_class_without_postponing_refresh(data, client, mocker):
     remove = coordinator.async_add_listener(notify)
     schedule.reset_mock()
     try:
-        mode = PortSelect(data, "1", "limit_mode", "Limit mode")
-        assert mode.current_option == "Class"
-        await mode.async_select_option("Class")
+        mode = PortSelect(data, "1", "limit_mode")
+        assert mode.current_option == "class"
+        await mode.async_select_option("class")
         client.configure.assert_awaited_once_with("1", power_limit_type_sel="dot3af")
         notify.assert_called_once()
         schedule.assert_not_called()
@@ -102,12 +103,24 @@ def test_status_and_alias(data, client):
     device = data["device"]
     text = """var aDataSet = [['<input value="1">','1','Camera &amp; AP','','','','','','']];var aColumns"""
     device.aliases = descriptions(text, client.inventory)
-    delivery = PortState(data["coordinator"], device, "1", "delivering", "delivering power")
-    fault = PortState(data["coordinator"], device, "1", "fault", "fault")
-    assert delivery.name == "Port 01 – Camera & AP delivering power"
+    delivery = PortState(data["coordinator"], device, "1", "delivering")
+    fault = PortState(data["coordinator"], device, "1", "fault")
+    assert delivery.translation_placeholders == {"port": "01 – Camera & AP"}
     assert not delivery.is_on and not fault.is_on
     client.inventory = ports(GET_POS_STATUS.replace("Searching", "Delivering Power"))
     assert delivery.is_on
     client.inventory = ports(GET_POS_STATUS.replace("'Searching', 'None'", "'Fault', 'Overload'"))
     assert fault.is_on and not delivery.is_on
     assert fault.extra_state_attributes["fault_reason"] == "Overload"
+
+
+@pytest.mark.parametrize(("language", "title"), [("en", "Port 09 PoE fault"), ("it", "Porta 09 anomalia PoE")])
+async def test_localized_controls(hass, language, title):
+    from homeassistant.helpers.translation import async_get_translations
+
+    entries = await async_get_translations(hass, language, "entity", {DOMAIN})
+    assert entries["component.hpe1820.entity.binary_sensor.fault.name"].format(port="09") == title
+    actions = await async_get_translations(hass, language, "services", {DOMAIN})
+    assert actions["component.hpe1820.services.set_poe.name"] == (
+        "Imposta PoE sulle porte" if language == "it" else "Set PoE on ports"
+    )

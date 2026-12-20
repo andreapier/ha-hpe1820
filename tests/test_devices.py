@@ -211,7 +211,7 @@ async def test_diagnostics(client, config_entry, mocker):
     from custom_components.hpe1820.sensor import ConnectionSensor
 
     device = Hpe1820Device(config_entry, client)
-    sensor = ConnectionSensor(device, "failures", "Failures")
+    sensor = ConnectionSensor(device, "failures")
     assert not sensor.should_poll and not sensor.entity_registry_enabled_default
     notify = mocker.Mock()
     device.diagnostic_listeners.add(notify)
