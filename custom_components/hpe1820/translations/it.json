@@ -23,6 +23,7 @@
         "step": {
             "init": {
                 "data": {
+                    "monitoring_profile": "Profilo di monitoraggio opzionale",
                     "scan_interval": "Intervallo in secondi (minimo 30, predefinito 120)"
                 },
                 "description": "Definisci i parametri dell'integrazione.",

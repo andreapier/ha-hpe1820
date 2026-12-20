@@ -70,7 +70,44 @@ async def test_entity_registry(hass, config_entry, device, mocker):
     await hass.async_block_till_done()
     entries = er.async_entries_for_config_entry(er.async_get(hass), config_entry.entry_id)
     enabled = {entry.unique_id for entry in entries if not entry.disabled}
-    assert enabled == {f"{config_entry.entry_id}_hpe1820_{p}" for p in ("1", "2")}
-    assert len(entries) == 36
+    assert enabled == {f"{config_entry.entry_id}_hpe1820_{p}" for p in ("1", "2")} | {
+        f"{device.serial_number}_{p}_{k}" for p in ("1", "2") for k in ("fault", "delivering")
+    }
+    assert len(entries) == 47
     assert config_entry.unique_id == device.serial_number
     assert not device.monitor.subscribers
+
+
+async def test_restore_class_without_postponing_refresh(data, client, mocker):
+    coordinator = data["coordinator"]
+    schedule = mocker.spy(coordinator, "_schedule_refresh")
+    notify = mocker.Mock()
+    remove = coordinator.async_add_listener(notify)
+    schedule.reset_mock()
+    try:
+        mode = PortSelect(data, "1", "limit_mode", "Limit mode")
+        assert mode.current_option == "Class"
+        await mode.async_select_option("Class")
+        client.configure.assert_awaited_once_with("1", power_limit_type_sel="dot3af")
+        notify.assert_called_once()
+        schedule.assert_not_called()
+    finally:
+        remove()
+
+
+def test_status_and_alias(data, client):
+    from custom_components.hpe1820.binary_sensor import PortState
+    from custom_components.hpe1820.pages import descriptions
+
+    device = data["device"]
+    text = """var aDataSet = [['<input value="1">','1','Camera &amp; AP','','','','','','']];var aColumns"""
+    device.aliases = descriptions(text, client.inventory)
+    delivery = PortState(data["coordinator"], device, "1", "delivering", "delivering power")
+    fault = PortState(data["coordinator"], device, "1", "fault", "fault")
+    assert delivery.name == "Port 01 – Camera & AP delivering power"
+    assert not delivery.is_on and not fault.is_on
+    client.inventory = ports(GET_POS_STATUS.replace("Searching", "Delivering Power"))
+    assert delivery.is_on
+    client.inventory = ports(GET_POS_STATUS.replace("'Searching', 'None'", "'Fault', 'Overload'"))
+    assert fault.is_on and not delivery.is_on
+    assert fault.extra_state_attributes["fault_reason"] == "Overload"

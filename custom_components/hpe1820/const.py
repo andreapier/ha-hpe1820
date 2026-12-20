@@ -17,3 +17,8 @@ def safe_interval(value):
     if isinstance(value, bool) or not isinstance(value, int):
         return SCAN_INTERVAL_DEFAULT
     return max(SCAN_INTERVAL_MIN, value)
+
+
+CONF_PROFILE = "monitoring_profile"
+PROFILES = {"Conservative": 120, "Balanced": 60, "Responsive": 30}
+DEFAULT_PROFILE = "Conservative"

@@ -155,31 +155,44 @@ python -m pip install tox
 python -m tox -e py
 ```
 
+### Port status
+
+Each PoE port has a delivery sensor and a fault sensor. Their attributes show the
+switch status and fault reason. A separate fault reason sensor is optional. They use the normal PoE summary. Port descriptions
+are read once at startup and appear beside the port number. Existing entity IDs
+and names customized in Home Assistant are preserved.
+
 ### Optional power monitoring
 
-Enable individual sensors on the switch's device page. All extra polling is off by default.
+Enable individual sensors on the switch's device page. Optional periodic sampling is off by default.
 The dashboard supplies the switch name, description and firmware at startup. Optional sensors
 cover uptime, PoE status, management mode, budget, consumption, remaining watts and utilization.
 Each PoE port offers output power, voltage, current, temperature, class and maximum power.
 When the firmware reports a class instead of a numeric maximum, maximum watts stay unavailable.
 
 Start with output power on one port. Sensors sharing a page share one request. The integration
-rotates through enabled pages during normal refreshes, reading one extra page at most about every
-120 seconds per switch. At the default interval, enabling all 12 ports and the budget gives
+rotates through enabled pages during normal refreshes, reading at most one optional page per refresh.
+Choose a monitoring profile in the options. Conservative (default) spaces readings
+about 120 seconds apart, Balanced 60 seconds and Responsive 30 seconds. The main
+poll interval also applies. Faster profiles increase switch load and have only
+been tested with simulated responses. At the default interval, enabling all 12 ports and the budget gives
 a sample about every 26 minutes per page when all ports deliver power. Disabled ports are skipped.
 Idle ports are sampled less often. Port changes take priority within the same request budget.
 The first reading arrives on a subsequent refresh.
 Optional requests time out after four seconds. Network or switch errors pause extra requests for
 15 minutes. Malformed pages pause only that page, and unavailable fields do not suppress valid readings. These limits reduce load but cannot guarantee how the switch will respond.
 
-For estimated energy history, create a Home Assistant Integral helper using the consumption
-or port output sensor, hours and the kilo prefix for kWh. Sparse sampling can miss short
-changes in load. PoE output excludes the switch's own consumption.
+Enable PoE energy for the switch or individual ports to estimate kWh without a helper.
+Energy and power share a request. Energy uses trapezoidal integration between valid
+samples and restores the accumulated total after restart. Missing readings, expired
+samples and restarts break the calculation. Sparse readings may miss short changes.
+Choose the total or individual ports in the Energy dashboard to avoid double counting.
+PoE output excludes the switch's own consumption.
 
 ### PoE configuration
 
 Existing switches retain their entity IDs. Each change reads the selected port's edit
-form, preserves unrelated settings and checks the result against a fresh form. If the
+form, skips writes when the requested settings already match, preserves unrelated settings and checks the result against a fresh form. If the
 switch hides the PoE+ control at capacity, a fresh port summary must confirm standard PoE mode. Otherwise
 the integration refuses the write. A failed verification can mean a partial change.
 Check the port in the switch UI before retrying.
@@ -187,7 +200,7 @@ Check the port in the switch UI before retrying.
 Optional configuration entities are disabled by default. Priority and detection use
 the labels shown by the switch. The schedule selector uses existing schedules and
 shares the optional request budget above. Setting a power limit in watts switches
-that port to User mode. Use the switch UI to return to Class mode. Lower a custom
+that port to User mode. Choose Class in the PoE limit mode selector to restore class-based limits. Lower a custom
 limit above 15.4 W before switching off PoE+.
 
 ### Switch login sessions

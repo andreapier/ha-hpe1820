@@ -154,3 +154,58 @@ async def test_active_port_first(client):
     client.page = AsyncMock(return_value=page(interface=1, output_power=1234))
     await monitor.poll(client, {"1": True, "2": True})
     client.page.assert_awaited_once_with("poe_port_cfg_details.lsp?intfStr=1")
+
+
+@pytest.mark.parametrize("spacing", [30, 60, 120])
+async def test_profiles_share_page(client, mocker, spacing):
+    clock = mocker.patch("custom_components.hpe1820.monitor.monotonic", return_value=0)
+    monitor = Monitor(spacing)
+    monitor.interval = 30
+    monitor.subscribe("system")
+    monitor.subscribe("system")
+    client.page = AsyncMock(return_value=page(total_power=185000, consumed_power=12000))
+    await monitor.poll(client, {})
+    clock.return_value = spacing - 2
+    await monitor.poll(client, {})
+    assert client.page.await_count == 1
+    clock.return_value = spacing
+    await monitor.poll(client, {})
+    assert client.page.await_count == 2
+    assert monitor.energy["system"] == pytest.approx(12 * spacing / 3600000)
+
+
+def test_energy_gaps():
+    monitor = Monitor()
+
+    def sample(time, watts):
+        monitor.samples["9"] = {"output_power": watts}
+        monitor.integrate("9", time)
+        monitor.expires["9"] = time + 240
+
+    sample(0, 10)
+    sample(120, 20)
+    assert monitor.energy["9"] == pytest.approx(0.0005)
+    sample(600, 30)
+    sample(610, None)
+    sample(620, 10)
+    monitor.changed("9")
+    sample(630, 10)
+    assert monitor.energy["9"] == pytest.approx(0.0005)
+
+
+async def test_restore_energy(hass, device, coordinator, mocker):
+    from custom_components.hpe1820.sensor import EnergySensor
+
+    entity = EnergySensor(coordinator, device, "1")
+    entity.hass = hass
+    entity.entity_id = "sensor.test_port_energy"
+    mocker.patch.object(entity, "async_get_last_sensor_data", return_value=mocker.Mock(native_value=1.25))
+    cleanup = []
+    mocker.patch.object(entity, "async_on_remove", side_effect=cleanup.append)
+    await entity.async_added_to_hass()
+    assert entity.native_value == 1.25
+    assert entity.native_unit_of_measurement == "kWh"
+    assert "1" not in device.monitor.baseline
+    for unsubscribe in reversed(cleanup):
+        unsubscribe()
+    assert not device.monitor.subscribers

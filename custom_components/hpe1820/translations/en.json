@@ -23,6 +23,7 @@
         "step": {
             "init": {
                 "data": {
+                    "monitoring_profile": "Optional monitoring profile",
                     "scan_interval": "Polling interval in seconds (minimum 30, default 120)"
                 },
                 "description": "Define integration parameters.\n\nSet 'Scan Interval' to 120 for one update every 2 minutes",

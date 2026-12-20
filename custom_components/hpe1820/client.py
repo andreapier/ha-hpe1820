@@ -7,7 +7,7 @@ from aiohttp import ClientSession, ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
 from aiohttp.client_reqrep import RequestInfo
 
-from .pages import Page, Port, ports
+from .pages import Page, Port, descriptions, ports
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,8 +76,11 @@ class Hpe1820Client:
         self.inventory = ports(await self._read("poe_port_cfg.lsp"))
         return {name: p.enabled for name, p in self.inventory.items()}
 
+    async def get_descriptions(self):
+        return descriptions(await self._read("port_summary.lsp"), self.inventory)
+
     async def set_poe_state(self, port: str, status: bool):
-        await self.configure(port, admin_mode_sel="enabled" if status else "disabled")
+        return await self.configure(port, admin_mode_sel="enabled" if status else "disabled")
 
     async def _configuration(self, page, port, index, *, enabling=False):
         # Firmware 02.19 replaces the radio group with a capacity notice on
@@ -103,6 +106,8 @@ class Hpe1820Client:
             changes["schedule_sel"] = page.schedules[changes.pop("schedule")]
         if not changes.keys() <= config.keys() - {"intfStr"}:
             raise ValueError("Unsupported PoE setting")
+        if all(config[k] == v for k, v in changes.items()):
+            return False
         config.update(changes)
         if config["power_limit_type_sel"] == "user":
             maximum = 30000 if config["high_power_mode_sel"] == "dot3at" else 15400
@@ -119,6 +124,8 @@ class Hpe1820Client:
                 continue
             if actual[key] != value:
                 raise ValueError(f"PoE verification failed for {key}")
+
+        return True
 
     async def get_serial_number(self):
         self.dashboard = (await self.page("dashboard.lsp")).cells

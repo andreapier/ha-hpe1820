@@ -3,6 +3,7 @@
 import ast
 import re
 from dataclasses import dataclass
+from html import unescape
 from html.parser import HTMLParser
 
 
@@ -16,10 +17,23 @@ class Port:
     high_power: bool
     detection: str
     limit_mw: int | None
-    delivering: bool
+    status: str
+    fault_reason: str
+
+    @property
+    def delivering(self):
+        return self.status == "Delivering Power"
+
+    @property
+    def fault(self):
+        return self.status in {"Fault", "Other Fault", "Overload"} or self.fault_reason not in {"None", "", "nil"}
+
+    @property
+    def limit_mode(self):
+        return "Class" if self.limit_mw is None else "User"
 
 
-def ports(text: str) -> dict[str, Port]:
+def table_rows(text):
     match = re.search(r"\baDataSet\s*=\s*(\[.*?\])\s*;\s*var\s+aColumns", text, re.S)
     if not match:
         raise ValueError("Missing PoE table")
@@ -29,11 +43,27 @@ def ports(text: str) -> dict[str, Port]:
         raise ValueError("Malformed PoE table") from exc
     if not isinstance(rows, list) or not rows:
         raise ValueError("Empty PoE table")
+    return rows
+
+
+def descriptions(text, inventory):
+    aliases = {}
+    for row in table_rows(text):
+        if not isinstance(row, list) or len(row) != 9 or not all(isinstance(v, str) for v in row):
+            continue
+        checkbox, name, alias = row[:3]
+        if name in inventory and f'value="{inventory[name].index}"' in checkbox and alias.strip() not in ("", "nil"):
+            aliases[name] = unescape(alias.strip())
+    return aliases
+
+
+def ports(text: str) -> dict[str, Port]:
+    rows = table_rows(text)
     result: dict[str, Port] = {}
     for row in rows:
         if not isinstance(row, list) or len(row) != 11 or not all(isinstance(v, str) for v in row):
             raise ValueError("Unexpected PoE row")
-        checkbox, name, admin, priority, schedule, high, detection, kind, status, _, limit = row
+        checkbox, name, admin, priority, schedule, high, detection, kind, status, fault, limit = row
         index = re.search(r'\bvalue="([1-9][0-9]*)"', checkbox)
         if not index or not name or name in result or any(p.index == index[1] for p in result.values()):
             raise ValueError("Invalid PoE interface")
@@ -48,7 +78,8 @@ def ports(text: str) -> dict[str, Port]:
             high == "Enabled",
             detection,
             int(limit) if kind == "User" else None,
-            status == "Delivering Power",
+            status,
+            fault,
         )
     return result
 

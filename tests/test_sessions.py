@@ -31,6 +31,8 @@ async def switch(aiohttp_server, socket_enabled, config_entry):
         assert request.cookies.get("SID") == str(calls["login.lua"])
         if name == "logout.lsp":
             raise web.HTTPSeeOther("/htdocs/login/login.lsp")
+        if name == "port_summary.lsp":
+            return web.Response(status=404)
         if name == "dashboard.lsp":
             return web.Response(text=GET_SERIAL_NUMBER)
         if name == "poe_port_cfg.lsp":
@@ -137,3 +139,15 @@ async def test_release_session(hass, config_entry, device, mocker, shutdown):
     else:
         assert await hass.config_entries.async_unload(config_entry.entry_id)
     device._client.logout.assert_awaited_once()
+
+
+async def test_noop_reads_current_form(switch):
+    device, calls, state = switch
+    await device.update()
+    assert await device.set_port_state("1", True)
+    assert calls["writes"] == 0
+    state["enabled"] = "disabled"
+    assert await device.set_port_state("1", True)
+    assert calls["writes"] == 1
+    assert calls["port_summary.lsp"] == 1
+    await device.close()

@@ -112,6 +112,7 @@ def client(mocker):
     m_client.get_poe_state = AsyncMock()
     m_client.set_poe_state = AsyncMock()
     m_client.get_serial_number = AsyncMock()
+    m_client.get_descriptions = AsyncMock(return_value={})
 
     yield m_client
 
