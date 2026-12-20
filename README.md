@@ -178,7 +178,7 @@ changes in load. PoE output excludes the switch's own consumption.
 
 Existing switches retain their entity IDs. Each change reads the selected port's edit
 form, preserves unrelated settings and checks the result against a fresh form. If the
-firmware hides a required control (for example when the PoE+ capacity is reached),
+switch hides the PoE+ control at capacity, a fresh port summary must confirm standard PoE mode. Otherwise
 the integration refuses the write. A failed verification can mean a partial change.
 Check the port in the switch UI before retrying.
 
